@@ -22,6 +22,6 @@ options:
 schema:
   voice: list(woman|man)
   stress: list(none|small|base|large)
-  speed: float(min=0.5, max=2.0)
-  threads: int(min=0, max=32)?
+  speed: float(0.5,2.0)
+  threads: int(0,32)?
   debug: bool?
