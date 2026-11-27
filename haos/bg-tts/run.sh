@@ -21,6 +21,7 @@ STRESS=$(get_opt stress large)
 SPEED=$(get_opt speed 1.0)
 THREADS=$(get_opt threads 0)
 DEBUG=$(get_opt debug false)
+DISCOVER=$(get_opt discover true)
 
 # Cache the .onnx model files in the add-on's persistent /data folder
 export HF_HOME=/data/huggingface
@@ -35,6 +36,9 @@ ARGS=(
 )
 if [[ "$(printf '%s' "$DEBUG" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then
     ARGS+=(--debug)
+fi
+if [[ "$(printf '%s' "$DISCOVER" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then
+    ARGS+=(--discover)
 fi
 
 echo "Starting BG TTS Wyoming server: ${ARGS[*]}"

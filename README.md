@@ -32,8 +32,10 @@ two Bulgarian voices (woman / man) running fully locally on CPU.
    - The **first start downloads ~30 MB of model files** (plus the selected stress model,
      default `large` ≈ 240 MB) into the add-on's `/data` folder — expect a minute or two.
    - Check the add-on **Log** until you see `bgmtts ready`.
-4. **Settings → Devices & Services → Add Integration → Wyoming Protocol**,
-   host = the IP of your Home Assistant (the add-on publishes port **10300**), port = `10300`.
+4. Start the add-on. It announces itself via **mDNS** (`_wyoming._tcp`), so Home Assistant
+   should pop up a **"New device found — bgmtts"** discovery card — click **Add**.
+   (If you prefer manual: **Settings → Devices & Services → Add Integration → Wyoming Protocol**,
+   host = the IP of your Home Assistant VM — **not** `localhost` — port `10300`.)
 5. The TTS provider **bgmtts** appears automatically
    (**Settings → Voice assistants → Text-to-speech speech output → bgmtts**).
    Pick the **Жена / Woman** or **Мъж / Man** voice per assistant, or in automations:
@@ -57,6 +59,7 @@ data:
 | `stress` | `large` | Stress prediction model: `none` (dictionary only), `small` (18 MB), `base` (100 MB), `large` (240 MB) |
 | `speed` | `1.0` | Speech rate multiplier (0.5–2.0) |
 | `threads` | `0` | onnxruntime threads (0 = auto) |
+| `discover` | `true` | Announce via mDNS so Home Assistant auto-discovers the integration |
 | `debug` | `false` | Verbose logging |
 
 ## Run standalone (no Home Assistant)
@@ -65,7 +68,7 @@ data:
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.1.0-py3-none-any.whl" wyoming
 
-PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress large
+PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress large --discover
 
 # in another terminal — synthesize a WAV to listen to:
 python scripts/test_client.py "Здравейте! Как сте днес?" --voice woman -o hello.wav
@@ -73,7 +76,7 @@ python scripts/test_client.py --describe
 ```
 
 Server flags: `--voice`, `--stress`, `--speed`, `--threads`, `--model-dir` (offline folder with
-the `.onnx` files), `--debug` — see `python -m bgwyoming --help`.
+the `.onnx` files), `--discover`/`--discover-name` (mDNS), `--debug` — see `python -m bgwyoming --help`.
 
 ## Notes & troubleshooting
 

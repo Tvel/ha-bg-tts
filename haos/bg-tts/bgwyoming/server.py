@@ -113,15 +113,39 @@ class BgVoiceEventHandler(AsyncEventHandler):
 class BgVoiceServer:
     """Wraps the Wyoming TCP server with a shared bgmtts engine."""
 
-    def __init__(self, uri: str, engine: BgVoiceEngine, default_voice: str, speed: float) -> None:
+    def __init__(
+        self,
+        uri: str,
+        engine: BgVoiceEngine,
+        default_voice: str,
+        speed: float,
+        discover: bool = False,
+        discover_name: str = "bgmtts",
+    ) -> None:
         self.uri = uri
         self.engine = engine
         self.default_voice = default_voice
         self.speed = speed
+        self.discover = discover
+        self.discover_name = discover_name
 
     async def run(self) -> None:
         server = AsyncServer.from_uri(self.uri)
         handler_factory = _make_handler_factory(self.engine, self.default_voice, self.speed)
+
+        if self.discover:
+            from urllib.parse import urlparse
+
+            from wyoming.zeroconf import HomeAssistantZeroconf
+
+            port = urlparse(self.uri).port
+            if port is None:
+                _LOGGER.warning("--discover requires a tcp:// URI with a port; skipping mDNS")
+            else:
+                zeroconf_server = HomeAssistantZeroconf(port=port, name=self.discover_name)
+                await zeroconf_server.register_server()
+                _LOGGER.info("Announced '%s' via mDNS (_wyoming._tcp) at %s:%s", self.discover_name, zeroconf_server.host, port)
+
         _LOGGER.info("Serving Wyoming TTS 'bgmtts' on %s", self.uri)
         await server.run(handler_factory)
 
@@ -169,6 +193,16 @@ def main() -> None:
         default=None,
         help="Folder with the .onnx files (default: download from Hugging Face and cache)",
     )
+    parser.add_argument(
+        "--discover",
+        action="store_true",
+        help="Announce the service via mDNS (zeroconf) so Home Assistant can auto-discover it",
+    )
+    parser.add_argument(
+        "--discover-name",
+        default="bgmtts",
+        help="mDNS service name used for discovery (default: bgmtts)",
+    )
     parser.add_argument("--debug", action="store_true", help="Verbose logging")
     args = parser.parse_args()
 
@@ -183,7 +217,14 @@ def main() -> None:
         threads=args.threads,
         model_dir=args.model_dir,
     )
-    server = BgVoiceServer(args.uri, engine, args.voice, args.speed)
+    server = BgVoiceServer(
+        args.uri,
+        engine,
+        args.voice,
+        args.speed,
+        discover=args.discover,
+        discover_name=args.discover_name,
+    )
 
     try:
         asyncio.run(server.run())
