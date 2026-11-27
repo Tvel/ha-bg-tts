@@ -17,6 +17,7 @@ PYEOF
 }
 
 VOICE=$(get_opt voice woman)
+PORT=$(get_opt port 10300)
 STRESS=$(get_opt stress large)
 SPEED=$(get_opt speed 1.0)
 THREADS=$(get_opt threads 0)
@@ -28,7 +29,7 @@ export HF_HOME=/data/huggingface
 mkdir -p "$HF_HOME"
 
 ARGS=(
-    --uri "tcp://0.0.0.0:10300"
+    --uri "tcp://0.0.0.0:${PORT}"
     --voice "$VOICE"
     --stress "$STRESS"
     --speed "$SPEED"
