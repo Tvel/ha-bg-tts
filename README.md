@@ -24,19 +24,17 @@ two Bulgarian voices (woman / man) running fully locally on CPU.
 
 ## Install on Home Assistant OS
 
-1. **Publish this repo on GitHub** (or any git host) and replace `REPLACE_ME`
-   in `repository.yaml` with your username/URL.
-2. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
-   Repositories**, add `https://github.com/YOURNAME/bgvoice` and reload add-on stores.
-3. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
+1. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
+   Repositories**, add `https://github.com/Tvel/ha-bg-tts` and reload add-on stores.
+2. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
    - The **first start downloads ~30 MB of model files** (plus the selected stress model,
      default `large` ≈ 240 MB) into the add-on's `/data` folder — expect a minute or two.
    - Check the add-on **Log** until you see `bgmtts ready`.
-4. Start the add-on. It announces itself via **mDNS** (`_wyoming._tcp`), so Home Assistant
+3. Start the add-on. It announces itself via **mDNS** (`_wyoming._tcp`), so Home Assistant
    should pop up a **"New device found — bgmtts"** discovery card — click **Add**.
    (If you prefer manual: **Settings → Devices & Services → Add Integration → Wyoming Protocol**,
    host = the IP of your Home Assistant VM — **not** `localhost` — port `10300`.)
-5. The TTS provider **bgmtts** appears automatically
+4. The TTS provider **bgmtts** appears automatically
    (**Settings → Voice assistants → Text-to-speech speech output → bgmtts**).
    Pick the **Жена / Woman** or **Мъж / Man** voice per assistant, or in automations:
 
