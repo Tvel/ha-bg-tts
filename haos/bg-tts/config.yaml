@@ -1,0 +1,27 @@
+name: "BG TTS (Bulgarian voice)"
+description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts model (woman & man voices)"
+version: "0.1.0"
+slug: "bg_tts"
+stage: experimental
+url: "https://github.com/REPLACE_ME/bgvoice"
+startup: system
+boot: auto
+arch:
+  - amd64
+  - aarch64
+ports:
+  10300/tcp: 10300
+ports_description:
+  10300/tcp: "Wyoming protocol (connect Home Assistant's Wyoming integration to this port)"
+options:
+  voice: woman
+  stress: large
+  speed: 1.0
+  threads: 0
+  debug: false
+schema:
+  voice: list(woman|man)
+  stress: list(none|small|base|large)
+  speed: float(min=0.5, max=2.0)
+  threads: int(min=0, max=32)?
+  debug: bool?

@@ -1,0 +1,195 @@
+"""Wyoming event handler and TCP server for bgmtts."""
+
+import argparse
+import asyncio
+import logging
+from typing import Optional
+
+from wyoming.audio import AudioChunk, AudioStop
+from wyoming.error import Error
+from wyoming.event import Event
+from wyoming.info import Attribution, Describe, Info, TtsProgram, TtsVoice
+from wyoming.server import AsyncEventHandler, AsyncServer
+from wyoming.tts import Synthesize
+
+from . import __version__
+from .engine import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH, BgVoiceEngine, resolve_voice
+
+_LOGGER = logging.getLogger(__name__)
+
+PROGRAM_NAME = "bgmtts"
+ATTRIBUTION = Attribution(name="monydochev/bgmtts", url="https://huggingface.co/monydochev/bgmtts")
+
+# 100 ms chunks of 16-bit mono at 24 kHz
+CHUNK_BYTES = int(SAMPLE_RATE * 0.1) * SAMPLE_WIDTH * CHANNELS
+
+VOICES = {
+    "woman": "Жена / Woman",
+    "man": "Мъж / Man",
+}
+
+
+def build_info() -> Info:
+    """Build the Wyoming info message.
+
+    Each bgmtts voice is advertised as a separate TtsVoice so Home Assistant
+    shows both in the Assist TTS voice dropdown. Languages: Bulgarian natively,
+    English words are read with a Bulgarian pronunciation.
+    """
+    return Info(
+        tts=[
+            TtsProgram(
+                name=PROGRAM_NAME,
+                description="Bulgarian text-to-speech (bgmtts)",
+                attribution=ATTRIBUTION,
+                installed=True,
+                version=__version__,
+                voices=[
+                    TtsVoice(
+                        name=name,
+                        description=description,
+                        attribution=ATTRIBUTION,
+                        installed=True,
+                        version=__version__,
+                        languages=["bg", "en"],
+                    )
+                    for name, description in VOICES.items()
+                ],
+            )
+        ]
+    )
+
+
+class BgVoiceEventHandler(AsyncEventHandler):
+    """Handles one Wyoming client connection."""
+
+    def __init__(self, tts_engine: BgVoiceEngine, default_voice: str, speed: float, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.engine = tts_engine
+        self.default_voice = default_voice
+        self.speed = speed
+        self._info = build_info()
+
+    async def handle_event(self, event: Event) -> bool:
+        if Describe.is_type(event.type):
+            await self.write_event(self._info.event())
+            return True
+
+        if Synthesize.is_type(event.type):
+            await self._synthesize(Synthesize.from_event(event))
+            return True
+
+        _LOGGER.debug("Ignoring event: %s", event.type)
+        return True
+
+    async def _synthesize(self, synthesize: Synthesize) -> None:
+        text = synthesize.text.strip()
+        voice = self.default_voice
+        if synthesize.voice is not None:
+            voice = resolve_voice(synthesize.voice.name or synthesize.voice.speaker, self.default_voice)
+
+        _LOGGER.info("Synthesize (voice=%s): %s", voice, text[:120])
+
+        try:
+            if text:
+                pcm = await self.engine.synthesize(text, voice, self.speed)
+                for i in range(0, len(pcm), CHUNK_BYTES):
+                    chunk = AudioChunk(
+                        rate=SAMPLE_RATE,
+                        width=SAMPLE_WIDTH,
+                        channels=CHANNELS,
+                        audio=pcm[i : i + CHUNK_BYTES],
+                    )
+                    await self.write_event(chunk.event())
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.exception("Synthesis failed")
+            await self.write_event(Error(text=f"Synthesis failed: {err}").event())
+        finally:
+            await self.write_event(AudioStop().event())
+
+
+class BgVoiceServer:
+    """Wraps the Wyoming TCP server with a shared bgmtts engine."""
+
+    def __init__(self, uri: str, engine: BgVoiceEngine, default_voice: str, speed: float) -> None:
+        self.uri = uri
+        self.engine = engine
+        self.default_voice = default_voice
+        self.speed = speed
+
+    async def run(self) -> None:
+        server = AsyncServer.from_uri(self.uri)
+        handler_factory = _make_handler_factory(self.engine, self.default_voice, self.speed)
+        _LOGGER.info("Serving Wyoming TTS 'bgmtts' on %s", self.uri)
+        await server.run(handler_factory)
+
+
+def _make_handler_factory(engine: BgVoiceEngine, default_voice: str, speed: float):
+    def factory(reader, writer):
+        return BgVoiceEventHandler(engine, default_voice, speed, reader, writer)
+
+    return factory
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Wyoming text-to-speech server for bgmtts")
+    parser.add_argument(
+        "--uri",
+        default="tcp://0.0.0.0:10300",
+        help="Wyoming URI to bind (default: tcp://0.0.0.0:10300)",
+    )
+    parser.add_argument(
+        "--voice",
+        default="woman",
+        choices=["woman", "man"],
+        help="Default voice when the client does not request one (default: woman)",
+    )
+    parser.add_argument(
+        "--stress",
+        default="large",
+        choices=["none", "small", "base", "large"],
+        help="Stress prediction model size (default: large)",
+    )
+    parser.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Speech rate multiplier (default: 1.0)",
+    )
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=0,
+        help="onnxruntime threads per model (0 = auto)",
+    )
+    parser.add_argument(
+        "--model-dir",
+        default=None,
+        help="Folder with the .onnx files (default: download from Hugging Face and cache)",
+    )
+    parser.add_argument("--debug", action="store_true", help="Verbose logging")
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.debug else logging.INFO,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    )
+
+    engine = BgVoiceEngine(
+        stress=None if args.stress == "none" else args.stress,
+        speed=args.speed,
+        threads=args.threads,
+        model_dir=args.model_dir,
+    )
+    server = BgVoiceServer(args.uri, engine, args.voice, args.speed)
+
+    try:
+        asyncio.run(server.run())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

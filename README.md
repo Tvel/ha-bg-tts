@@ -1,0 +1,88 @@
+# BG TTS — Bulgarian voice for Home Assistant
+
+A **Wyoming protocol text-to-speech server** for Home Assistant using the
+[monydochev/bgmtts](https://huggingface.co/monydochev/bgmtts) model:
+two Bulgarian voices (woman / man) running fully locally on CPU.
+
+- **Voices:** `woman` (жена, default) and `man` (мъж), selectable per Assist pipeline or per `tts.speak` call
+- **Languages:** Bulgarian natively; English/Latin words are read with a Bulgarian accent
+  (the model is Bulgarian-only — brand names and English phrases work, but don't expect a native English voice)
+- **Text normalization:** numbers, dates, times, currency, units and abbreviations are read out correctly
+- **Stress marks:** automatic (dictionary + ONNX stress model); mark rare words with `+` before the stressed
+  vowel (`муз+ика`) or an accent (`му́зика`)
+- **Speed:** ~15x faster than real time on a modest CPU (`RTF ≈ 0.06`)
+- **License:** bgmtts is **CC BY-NC 4.0** — non-commercial/personal use only
+
+## Repo layout
+
+| Path | What |
+|---|---|
+| `repository.yaml` | Home Assistant OS **custom add-on repository** manifest (repo root = required location) |
+| `haos/bg-tts/` | The HAOS add-on: `config.yaml`, `Dockerfile`, `run.sh` and the server package |
+| `haos/bg-tts/bgwyoming/` | The Wyoming server Python package (also usable standalone) |
+| `scripts/test_client.py` | Standalone Wyoming client to test the server without Home Assistant |
+
+## Install on Home Assistant OS
+
+1. **Publish this repo on GitHub** (or any git host) and replace `REPLACE_ME`
+   in `repository.yaml` with your username/URL.
+2. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
+   Repositories**, add `https://github.com/YOURNAME/bgvoice` and reload add-on stores.
+3. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
+   - The **first start downloads ~30 MB of model files** (plus the selected stress model,
+     default `large` ≈ 240 MB) into the add-on's `/data` folder — expect a minute or two.
+   - Check the add-on **Log** until you see `bgmtts ready`.
+4. **Settings → Devices & Services → Add Integration → Wyoming Protocol**,
+   host = the IP of your Home Assistant (the add-on publishes port **10300**), port = `10300`.
+5. The TTS provider **bgmtts** appears automatically
+   (**Settings → Voice assistants → Text-to-speech speech output → bgmtts**).
+   Pick the **Жена / Woman** or **Мъж / Man** voice per assistant, or in automations:
+
+```yaml
+action: tts.speak
+target:
+  entity_id: tts.bgmtts
+data:
+  media_player_entity_id: media_player.living_room
+  language: bg
+  voice: woman            # or: man
+  message: "Добър вечер! Всички врати са затворени."
+```
+
+### Add-on options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `voice` | `woman` | Voice used when the client does not request one |
+| `stress` | `large` | Stress prediction model: `none` (dictionary only), `small` (18 MB), `base` (100 MB), `large` (240 MB) |
+| `speed` | `1.0` | Speech rate multiplier (0.5–2.0) |
+| `threads` | `0` | onnxruntime threads (0 = auto) |
+| `debug` | `false` | Verbose logging |
+
+## Run standalone (no Home Assistant)
+
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.1.0-py3-none-any.whl" wyoming
+
+PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress large
+
+# in another terminal — synthesize a WAV to listen to:
+python scripts/test_client.py "Здравейте! Как сте днес?" --voice woman -o hello.wav
+python scripts/test_client.py --describe
+```
+
+Server flags: `--voice`, `--stress`, `--speed`, `--threads`, `--model-dir` (offline folder with
+the `.onnx` files), `--debug` — see `python -m bgwyoming --help`.
+
+## Notes & troubleshooting
+
+- **No audio / empty wav:** check the server log; a synthesis failure is sent back as a
+  Wyoming `error` event and shown by HA as a TTS error.
+- **`Address already in use`:** another Wyoming service (e.g. the Piper add-on) uses 10300 —
+  change the port in `haos/bg-tts/config.yaml`, `run.sh` and the HA integration.
+- **Pronunciation:** English words sound Bulgarian-accented by design; to force a word to stay
+  in English the model has no switch — Bulgarian reading is the only mode.
+- **Model updates:** the container pins the bgmtts `0.1.0` wheel; the `.onnx` files are fetched
+  from the Hugging Face repo at first start and cached in `/data` (delete `/data/huggingface`
+  to force a refresh).
