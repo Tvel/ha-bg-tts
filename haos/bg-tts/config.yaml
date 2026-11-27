@@ -3,7 +3,7 @@ description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtt
 version: "0.1.0"
 slug: "bg_tts"
 stage: experimental
-url: "https://github.com/REPLACE_ME/bgvoice"
+url: "https://github.com/Tvel/ha-bg-tts"
 startup: system
 boot: auto
 arch:
