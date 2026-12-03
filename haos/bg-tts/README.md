@@ -9,7 +9,7 @@ pronounced with a Bulgarian accent.
 
 ## After starting the add-on
 
-1. First start downloads the model files (≈30 MB + stress model up to 240 MB) — wait until
+1. First start downloads the model files (≈12 MB + stress model up to 238 MB) — wait until
    the log shows `bgmtts ready`.
 2. Add the **Wyoming Protocol** integration pointing at this host on port **10300**.
 3. Select **bgmtts** as the text-to-speech engine in **Settings → Voice assistants**,
@@ -25,4 +25,4 @@ pronounced with a Bulgarian accent.
 | `threads` | auto | onnxruntime threads |
 | `debug` | `false` | Verbose logging |
 
-Model license: **CC BY-NC 4.0** (non-commercial use only).
+Model license: **MIT** (free for any use, including commercial).

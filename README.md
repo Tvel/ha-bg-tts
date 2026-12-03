@@ -7,11 +7,12 @@ two Bulgarian voices (woman / man) running fully locally on CPU.
 - **Voices:** `woman` (жена, default) and `man` (мъж), selectable per Assist pipeline or per `tts.speak` call
 - **Languages:** Bulgarian natively; English/Latin words are read with a Bulgarian accent
   (the model is Bulgarian-only — brand names and English phrases work, but don't expect a native English voice)
-- **Text normalization:** numbers, dates, times, currency, units and abbreviations are read out correctly
-- **Stress marks:** automatic (dictionary + ONNX stress model); mark rare words with `+` before the stressed
-  vowel (`муз+ика`) or an accent (`му́зика`)
-- **Speed:** ~15x faster than real time on a modest CPU (`RTF ≈ 0.06`)
-- **License:** bgmtts is **CC BY-NC 4.0** — non-commercial/personal use only
+- **Text normalization:** numbers, dates, times, currency, units, phone numbers and abbreviations are read out correctly
+- **Stress marks:** automatic (ONNX stress model, no dictionary); mark rare words with `+` before the stressed
+  vowel (`муз+ика`) or an accent (`му́зика`) — any other `+` is read as „плюс“
+- **Speed:** ~15x faster than real time on a modest CPU (`RTF ≈ 0.06`); above `1.2` the speech is generated at
+  normal tempo and then sped up with the pitch kept, so fast announcements stay clear
+- **License:** bgmtts is **MIT** — free for any use, including commercial
 
 ## Repo layout
 
@@ -27,8 +28,8 @@ two Bulgarian voices (woman / man) running fully locally on CPU.
 1. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
    Repositories**, add `https://github.com/Tvel/ha-bg-tts` and reload add-on stores.
 2. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
-   - The **first start downloads ~30 MB of model files** (plus the selected stress model,
-     default `large` ≈ 240 MB) into the add-on's `/data` folder — expect a minute or two.
+   - The **first start downloads ~12 MB of model files** (plus the selected stress model,
+     default `large` ≈ 238 MB) into the add-on's `/data` folder — expect a minute or two.
    - Check the add-on **Log** until you see `bgmtts ready`.
 3. Start the add-on. It announces itself via **mDNS** (`_wyoming._tcp`), so Home Assistant
    should pop up a **"New device found — bgmtts"** discovery card — click **Add**.
@@ -54,7 +55,7 @@ data:
 | Option | Default | Meaning |
 |---|---|---|
 | `voice` | `woman` | Voice used when the client does not request one |
-| `stress` | `large` | Stress prediction model: `none` (dictionary only), `small` (18 MB), `base` (100 MB), `large` (240 MB) |
+| `stress` | `large` | Stress prediction model: `none` (only your own marks), `small` (18 MB), `base` (100 MB), `large` (238 MB) |
 | `speed` | `1.0` | Speech rate multiplier (0.5–2.0) |
 | `threads` | `0` | onnxruntime threads (0 = auto) |
 | `discover` | `true` | Announce via mDNS so Home Assistant auto-discovers the integration |
@@ -64,7 +65,7 @@ data:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.1.0-py3-none-any.whl" wyoming
+pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.0-py3-none-any.whl" wyoming
 
 PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress large --discover
 
@@ -84,6 +85,9 @@ the `.onnx` files), `--discover`/`--discover-name` (mDNS), `--debug` — see `py
   change the port in `haos/bg-tts/config.yaml`, `run.sh` and the HA integration.
 - **Pronunciation:** English words sound Bulgarian-accented by design; to force a word to stay
   in English the model has no switch — Bulgarian reading is the only mode.
-- **Model updates:** the container pins the bgmtts `0.1.0` wheel; the `.onnx` files are fetched
+- **Model updates:** the container pins the bgmtts `0.3.0` wheel; the `.onnx` files are fetched
   from the Hugging Face repo at first start and cached in `/data` (delete `/data/huggingface`
   to force a refresh).
+- **bgmtts 0.3.0** fixes number reading (`1 234,56`, phone numbers, „и“ before thousands/millions),
+  never fails on a stray `+`, names symbols (`?`, `...`, `=`, `#`, `@`, „Д-р“), shortens the gap
+  between words to 25 ms and keeps the pitch when `speed` is above 1.2.

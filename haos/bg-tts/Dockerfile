@@ -7,7 +7,7 @@ LABEL io.hass.version="VERSION" io.hass.type="addon" io.hass.arch="aarch64|amd64
 
 # Pin the bgmtts wheel from the Hugging Face repo (no PyPI package)
 RUN pip install --no-cache-dir \
-        "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.1.0-py3-none-any.whl" \
+        "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.0-py3-none-any.whl" \
         wyoming \
         zeroconf
 

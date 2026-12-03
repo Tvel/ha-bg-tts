@@ -43,6 +43,6 @@ if [[ "$(printf '%s' "$DISCOVER" | tr '[:upper:]' '[:lower:]')" == "true" ]]; th
 fi
 
 echo "Starting BG TTS Wyoming server: ${ARGS[*]}"
-echo "Model files are downloaded on first start into $HF_HOME (~30 MB + stress model)"
+echo "Model files are downloaded on first start into $HF_HOME (~12 MB + stress model)"
 
 exec python3 -m bgwyoming "${ARGS[@]}"
