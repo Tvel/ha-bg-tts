@@ -65,7 +65,7 @@ data:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.0-py3-none-any.whl" wyoming
+pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.1-py3-none-any.whl" wyoming
 
 PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress large --discover
 
@@ -85,9 +85,14 @@ the `.onnx` files), `--discover`/`--discover-name` (mDNS), `--debug` — see `py
   change the port in `haos/bg-tts/config.yaml`, `run.sh` and the HA integration.
 - **Pronunciation:** English words sound Bulgarian-accented by design; to force a word to stay
   in English the model has no switch — Bulgarian reading is the only mode.
-- **Model updates:** the container pins the bgmtts `0.3.0` wheel; the `.onnx` files are fetched
+- **Model updates:** the container pins the bgmtts `0.3.1` wheel; the `.onnx` files are fetched
   from the Hugging Face repo at first start and cached in `/data` (delete `/data/huggingface`
   to force a refresh).
-- **bgmtts 0.3.0** fixes number reading (`1 234,56`, phone numbers, „и“ before thousands/millions),
-  never fails on a stray `+`, names symbols (`?`, `...`, `=`, `#`, `@`, „Д-р“), shortens the gap
-  between words to 25 ms and keeps the pitch when `speed` is above 1.2.
+- **bgmtts 0.3.1** reads money with cents/stotinki (`14,80 лв.` → „четиринайсет лева и
+  осемдесет стотинки“), currency after scale words (`млн.`, `млрд.`, `хил.`), times
+  (`18:30 ч.` → „осемнайсет часа и трийсет минути“) and address abbreviations
+  (`ет.`, `ап.`, `бл.`, `вх.`), and drops the extra „и“ in large numbers
+  (no more „двеста и педесет хиляди“).
+- **bgmtts 0.3.0** fixed number reading (`1 234,56`, phone numbers, „и“ before
+  thousands/millions), never fails on a stray `+`, names symbols (`?`, `...`, `=`, `#`, `@`,
+  „Д-р“), shortens the gap between words to 25 ms and keeps the pitch when `speed` is above 1.2.
