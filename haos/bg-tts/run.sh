@@ -18,6 +18,8 @@ PYEOF
 
 VOICE=$(get_opt voice woman)
 PORT=$(get_opt port 10300)
+MODEL=$(get_opt model both)
+MODEL_SIZE=$(get_opt model_size full)
 SPEED=$(get_opt speed 1.0)
 THREADS=$(get_opt threads 0)
 DEBUG=$(get_opt debug false)
@@ -34,9 +36,13 @@ mkdir -p "$HF_HOME"
 ARGS=(
     --uri "tcp://0.0.0.0:${PORT}"
     --voice "$VOICE"
+    --models "$MODEL"
     --speed "$SPEED"
     --threads "$THREADS"
 )
+if [[ "$(printf '%s' "$MODEL_SIZE" | tr '[:upper:]' '[:lower:]')" == "small" ]]; then
+    ARGS+=(--bgmtts2-small)
+fi
 if [[ "$(printf '%s' "$DEBUG" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then
     ARGS+=(--debug)
 fi
@@ -45,6 +51,8 @@ if [[ "$(printf '%s' "$DISCOVER" | tr '[:upper:]' '[:lower:]')" == "true" ]]; th
 fi
 
 echo "Starting BG TTS Wyoming server: ${ARGS[*]}"
-echo "Model files are downloaded on first start into $HF_HOME (~12 MB voice model + 18 MB stress model)"
+echo "Model files are downloaded on first start into $HF_HOME"
+echo "  bgmtts:  ~12 MB voice model + 18 MB stress model"
+echo "  bgmtts2: ~45 MB voice model (15 MB with model_size=small) + 18 MB stress model"
 
 exec python3 -m bgwyoming "${ARGS[@]}"

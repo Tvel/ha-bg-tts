@@ -3,7 +3,9 @@
 
 Usage:
     python scripts/test_client.py "Здравейте! Как сте днес?" [-o out.wav]
-        [--uri tcp://127.0.0.1:10300] [--voice woman|man] [--describe]
+        [--uri tcp://127.0.0.1:10300] [--voice NAME] [--describe]
+
+Voices: woman, man, woman2, man2, woman3 (bgmtts2) and classic-woman, classic-man (bgmtts).
 """
 
 import argparse
@@ -31,7 +33,12 @@ async def main() -> int:
     parser.add_argument("text", nargs="?", default="Здравейте! Днес е 7 ноември 2026 г. Това е тест.")
     parser.add_argument("-o", "--output", default="test_out.wav")
     parser.add_argument("--uri", default="tcp://127.0.0.1:10300")
-    parser.add_argument("--voice", default=None, help="woman or man (omit to test the server default)")
+    parser.add_argument(
+        "--voice",
+        default=None,
+        help="woman, man, woman2, man2, woman3, classic-woman, classic-man "
+        "(omit to test the server default)",
+    )
     parser.add_argument("--describe", action="store_true", help="Only print the info message")
     args = parser.parse_args()
 

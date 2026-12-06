@@ -1,6 +1,6 @@
 name: "BG TTS (Bulgarian voice)"
-description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts model (woman & man voices)"
-version: "0.3.2"
+description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts models (7 voices: 5 from bgmtts2 + 2 classic)"
+version: "0.4.0"
 slug: "bg_tts"
 stage: stable
 url: "https://github.com/Tvel/ha-bg-tts"
@@ -13,13 +13,17 @@ arch:
 options:
   port: 10300
   voice: woman
+  model: both
+  model_size: full
   speed: 1.0
   threads: 0
   discover: true
   debug: false
 schema:
   port: port
-  voice: list(woman|man)
+  voice: list(woman|man|woman2|man2|woman3|classic-woman|classic-man)
+  model: list(both|bgmtts2|bgmtts)
+  model_size: list(full|small)
   speed: float(0.5,2.0)
   threads: int(0,32)?
   discover: bool?

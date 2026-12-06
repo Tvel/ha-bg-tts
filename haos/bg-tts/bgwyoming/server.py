@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 import logging
-from typing import Optional
+from typing import Optional, Sequence
 
 from wyoming.audio import AudioChunk, AudioStop
 from wyoming.error import Error
@@ -13,47 +13,58 @@ from wyoming.server import AsyncEventHandler, AsyncServer
 from wyoming.tts import Synthesize
 
 from . import __version__
-from .engine import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH, BgVoiceEngine, resolve_voice
+from .engine import (
+    CHANNELS,
+    DEFAULT_VOICE,
+    SAMPLE_RATE,
+    SAMPLE_WIDTH,
+    VOICES,
+    BgVoiceEngine,
+    Voice,
+    resolve_voice,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
+# Keep the program name "bgmtts": Home Assistant derives the tts entity id from it,
+# so existing automations (tts.bgmtts) keep working when bgmtts2 is added.
 PROGRAM_NAME = "bgmtts"
-ATTRIBUTION = Attribution(name="monydochev/bgmtts", url="https://huggingface.co/monydochev/bgmtts")
+PROGRAM_DESCRIPTION = "Bulgarian text-to-speech (bgmtts & bgmtts2)"
+DEFAULT_ATTRIBUTION = Attribution(name="monydochev/bgmtts", url="https://huggingface.co/monydochev/bgmtts")
+ATTRIBUTIONS = {
+    "bgmtts": Attribution(name="monydochev/bgmtts", url="https://huggingface.co/monydochev/bgmtts"),
+    "bgmtts2": Attribution(name="monydochev/bgmtts2", url="https://huggingface.co/monydochev/bgmtts2"),
+}
 
 # 100 ms chunks of 16-bit mono at 24 kHz
 CHUNK_BYTES = int(SAMPLE_RATE * 0.1) * SAMPLE_WIDTH * CHANNELS
 
-VOICES = {
-    "woman": "Жена / Woman",
-    "man": "Мъж / Man",
-}
 
-
-def build_info() -> Info:
+def build_info(voices: Sequence[Voice] = VOICES) -> Info:
     """Build the Wyoming info message.
 
-    Each bgmtts voice is advertised as a separate TtsVoice so Home Assistant
-    shows both in the Assist TTS voice dropdown. Languages: Bulgarian natively,
-    English words are read with a Bulgarian pronunciation.
+    Every served voice is advertised as a separate TtsVoice so Home Assistant lists all
+    of them in the Assist TTS voice dropdown. Languages: Bulgarian natively, English
+    words are read with a Bulgarian pronunciation.
     """
     return Info(
         tts=[
             TtsProgram(
                 name=PROGRAM_NAME,
-                description="Bulgarian text-to-speech (bgmtts)",
-                attribution=ATTRIBUTION,
+                description=PROGRAM_DESCRIPTION,
+                attribution=DEFAULT_ATTRIBUTION,
                 installed=True,
                 version=__version__,
                 voices=[
                     TtsVoice(
-                        name=name,
-                        description=description,
-                        attribution=ATTRIBUTION,
+                        name=voice.id,
+                        description=voice.description,
+                        attribution=ATTRIBUTIONS.get(voice.engine, DEFAULT_ATTRIBUTION),
                         installed=True,
                         version=__version__,
                         languages=["bg", "en"],
                     )
-                    for name, description in VOICES.items()
+                    for voice in voices
                 ],
             )
         ]
@@ -68,7 +79,7 @@ class BgVoiceEventHandler(AsyncEventHandler):
         self.engine = tts_engine
         self.default_voice = default_voice
         self.speed = speed
-        self._info = build_info()
+        self._info = build_info(tts_engine.voices)
 
     async def handle_event(self, event: Event) -> bool:
         if Describe.is_type(event.type):
@@ -84,15 +95,16 @@ class BgVoiceEventHandler(AsyncEventHandler):
 
     async def _synthesize(self, synthesize: Synthesize) -> None:
         text = synthesize.text.strip()
-        voice = self.default_voice
+        requested = None
         if synthesize.voice is not None:
-            voice = resolve_voice(synthesize.voice.name or synthesize.voice.speaker, self.default_voice)
+            requested = synthesize.voice.name or synthesize.voice.speaker
+        voice = resolve_voice(requested, self.default_voice)
 
-        _LOGGER.info("Synthesize (voice=%s): %s", voice, text[:120])
+        _LOGGER.info("Synthesize (voice=%s / %s): %s", voice.id, voice.engine, text[:120])
 
         try:
             if text:
-                pcm = await self.engine.synthesize(text, voice, self.speed)
+                pcm = await self.engine.synthesize(text, voice.id, self.speed)
                 for i in range(0, len(pcm), CHUNK_BYTES):
                     chunk = AudioChunk(
                         rate=SAMPLE_RATE,
@@ -146,7 +158,7 @@ class BgVoiceServer:
                 await zeroconf_server.register_server()
                 _LOGGER.info("Announced '%s' via mDNS (_wyoming._tcp) at %s:%s", self.discover_name, zeroconf_server.host, port)
 
-        _LOGGER.info("Serving Wyoming TTS 'bgmtts' on %s", self.uri)
+        _LOGGER.info("Serving Wyoming TTS '%s' on %s (%s)", PROGRAM_NAME, self.uri, ", ".join(self.engine.models))
         await server.run(handler_factory)
 
 
@@ -165,17 +177,23 @@ def main() -> None:
         help="Wyoming URI to bind (default: tcp://0.0.0.0:10300)",
     )
     parser.add_argument(
+        "--models",
+        default="both",
+        help="Models to serve: 'both' (default), 'bgmtts2' (5 voices), 'bgmtts' (2 classic voices) "
+        "or a comma separated list of them",
+    )
+    parser.add_argument(
         "--voice",
-        default="woman",
-        choices=["woman", "man"],
-        help="Default voice when the client does not request one (default: woman)",
+        default=DEFAULT_VOICE,
+        choices=[voice.id for voice in VOICES],
+        help=f"Default voice when the client does not request one (default: {DEFAULT_VOICE})",
     )
     parser.add_argument(
         "--stress",
         default="small",
         choices=["none", "small", "base", "large"],
-        help="Stress prediction model (default: small, 18 MB — the only one since bgmtts 0.3.2; "
-        "'base' and 'large' are legacy aliases for it)",
+        help="Stress prediction model (default: small, 18 MB — the only one since bgmtts 0.3.2 / "
+        "bgmtts2 0.4.1; 'base' and 'large' are legacy aliases for it)",
     )
     parser.add_argument(
         "--speed",
@@ -192,7 +210,12 @@ def main() -> None:
     parser.add_argument(
         "--model-dir",
         default=None,
-        help="Folder with the .onnx files (default: download from Hugging Face and cache)",
+        help="Folder with the .onnx files of both models (default: download from Hugging Face and cache)",
+    )
+    parser.add_argument(
+        "--bgmtts2-small",
+        action="store_true",
+        help="Use the 15 MB copy of bgmtts2 (text.fp16 + decoder.mix) instead of the 45 MB one",
     )
     parser.add_argument(
         "--discover",
@@ -213,10 +236,12 @@ def main() -> None:
     )
 
     engine = BgVoiceEngine(
+        models=args.models,
         stress=None if args.stress == "none" else args.stress,
         speed=args.speed,
         threads=args.threads,
         model_dir=args.model_dir,
+        bgmtts2_small=args.bgmtts2_small,
     )
     server = BgVoiceServer(
         args.uri,
