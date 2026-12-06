@@ -13,7 +13,6 @@ arch:
 options:
   port: 10300
   voice: woman
-  stress: small
   speed: 1.0
   threads: 0
   discover: true
@@ -21,9 +20,6 @@ options:
 schema:
   port: port
   voice: list(woman|man)
-  # base/large are legacy (removed in bgmtts 0.3.2) and still accepted so old
-  # configurations keep working; both use the small model.
-  stress: list(none|small|base|large)
   speed: float(0.5,2.0)
   threads: int(0,32)?
   discover: bool?

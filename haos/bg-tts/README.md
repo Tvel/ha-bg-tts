@@ -20,9 +20,12 @@ pronounced with a Bulgarian accent.
 | Option | Default | Meaning |
 |---|---|---|
 | `voice` | `woman` | Default voice if the client requests none |
-| `stress` | `small` | Stress model: `none` (only your own `+` marks) or `small` (18 MB). Since bgmtts 0.3.2 `small` is the only one — `base` / `large` are legacy and use it |
 | `speed` | `1.0` | Speech rate (0.5–2.0) |
 | `threads` | auto | onnxruntime threads |
 | `debug` | `false` | Verbose logging |
+
+Stress marks are always predicted automatically by the 18 MB bgmtts stress model — since
+bgmtts 0.3.2 it is the only one, so there is no option for it. Rare words can still be marked
+by hand: `муз+ика` or `му́зика`.
 
 Model license: **MIT** (free for any use, including commercial).

@@ -55,11 +55,13 @@ data:
 | Option | Default | Meaning |
 |---|---|---|
 | `voice` | `woman` | Voice used when the client does not request one |
-| `stress` | `small` | Stress prediction model: `none` (only your own marks) or `small` (18 MB). Since bgmtts 0.3.2 `small` is the only model; the legacy `base` / `large` selections fall back to it |
 | `speed` | `1.0` | Speech rate multiplier (0.5–2.0) |
 | `threads` | `0` | onnxruntime threads (0 = auto) |
 | `discover` | `true` | Announce via mDNS so Home Assistant auto-discovers the integration |
 | `debug` | `false` | Verbose logging |
+
+Stress marking is not an add-on option: bgmtts 0.3.2 ships a single 18 MB stress model and it
+always runs. Standalone you can still switch it off with `--stress none` (only your own `+` marks).
 
 ## Run standalone (no Home Assistant)
 
@@ -89,8 +91,9 @@ the `.onnx` files), `--discover`/`--discover-name` (mDNS), `--debug` — see `py
   from the Hugging Face repo at first start and cached in `/data` (delete `/data/huggingface`
   to force a refresh).
 - **bgmtts 0.3.2** keeps only the **small** stress model (18 MB): `base` (100 MB) and `large` (238 MB)
-  are gone from the Hugging Face repo — on new text the small one is more accurate. Set `stress: none`
-  to switch automatic stress off and rely on your own `+` marks only.
+  are gone from the Hugging Face repo — on new text the small one is more accurate. Since there is now
+  exactly one model, the add-on has no `stress` option any more (a leftover value in the stored
+  configuration is ignored; delete a stale `stress_large.onnx` from `/data/huggingface` to free space).
 - **bgmtts 0.3.1** reads money with cents/stotinki (`14,80 лв.` → „четиринайсет лева и
   осемдесет стотинки“), currency after scale words (`млн.`, `млрд.`, `хил.`), times
   (`18:30 ч.` → „осемнайсет часа и трийсет минути“) and address abbreviations

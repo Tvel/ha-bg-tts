@@ -18,20 +18,14 @@ PYEOF
 
 VOICE=$(get_opt voice woman)
 PORT=$(get_opt port 10300)
-STRESS=$(get_opt stress small)
 SPEED=$(get_opt speed 1.0)
 THREADS=$(get_opt threads 0)
 DEBUG=$(get_opt debug false)
 DISCOVER=$(get_opt discover true)
 
-# bgmtts 0.3.2 removed the base (100 MB) and large (238 MB) stress models — the small
-# one (18 MB) is better on new text: configurations that still ask for base/large get it.
-case "$STRESS" in
-    base|large)
-        echo "Stress model '$STRESS' was removed in bgmtts 0.3.2, using 'small' instead"
-        STRESS=small
-        ;;
-esac
+# Since bgmtts 0.3.2 there is a single 18 MB stress model and it is always used,
+# so there is nothing to configure here (a leftover "stress" value in the stored
+# options from an older version is simply ignored).
 
 # Cache the .onnx model files in the add-on's persistent /data folder
 export HF_HOME=/data/huggingface
@@ -40,7 +34,6 @@ mkdir -p "$HF_HOME"
 ARGS=(
     --uri "tcp://0.0.0.0:${PORT}"
     --voice "$VOICE"
-    --stress "$STRESS"
     --speed "$SPEED"
     --threads "$THREADS"
 )
