@@ -172,9 +172,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--stress",
-        default="large",
+        default="small",
         choices=["none", "small", "base", "large"],
-        help="Stress prediction model size (default: large)",
+        help="Stress prediction model (default: small, 18 MB — the only one since bgmtts 0.3.2; "
+        "'base' and 'large' are legacy aliases for it)",
     )
     parser.add_argument(
         "--speed",

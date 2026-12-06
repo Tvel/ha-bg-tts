@@ -8,7 +8,7 @@ two Bulgarian voices (woman / man) running fully locally on CPU.
 - **Languages:** Bulgarian natively; English/Latin words are read with a Bulgarian accent
   (the model is Bulgarian-only — brand names and English phrases work, but don't expect a native English voice)
 - **Text normalization:** numbers, dates, times, currency, units, phone numbers and abbreviations are read out correctly
-- **Stress marks:** automatic (ONNX stress model, no dictionary); mark rare words with `+` before the stressed
+- **Stress marks:** automatic (18 MB ONNX stress model, no dictionary); mark rare words with `+` before the stressed
   vowel (`муз+ика`) or an accent (`му́зика`) — any other `+` is read as „плюс“
 - **Speed:** ~15x faster than real time on a modest CPU (`RTF ≈ 0.06`); above `1.2` the speech is generated at
   normal tempo and then sped up with the pitch kept, so fast announcements stay clear
@@ -28,8 +28,8 @@ two Bulgarian voices (woman / man) running fully locally on CPU.
 1. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
    Repositories**, add `https://github.com/Tvel/ha-bg-tts` and reload add-on stores.
 2. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
-   - The **first start downloads ~12 MB of model files** (plus the selected stress model,
-     default `large` ≈ 238 MB) into the add-on's `/data` folder — expect a minute or two.
+   - The **first start downloads ~30 MB of model files** (12 MB voice model + 18 MB stress model)
+     into the add-on's `/data` folder.
    - Check the add-on **Log** until you see `bgmtts ready`.
 3. Start the add-on. It announces itself via **mDNS** (`_wyoming._tcp`), so Home Assistant
    should pop up a **"New device found — bgmtts"** discovery card — click **Add**.
@@ -55,7 +55,7 @@ data:
 | Option | Default | Meaning |
 |---|---|---|
 | `voice` | `woman` | Voice used when the client does not request one |
-| `stress` | `large` | Stress prediction model: `none` (only your own marks), `small` (18 MB), `base` (100 MB), `large` (238 MB) |
+| `stress` | `small` | Stress prediction model: `none` (only your own marks) or `small` (18 MB). Since bgmtts 0.3.2 `small` is the only model; the legacy `base` / `large` selections fall back to it |
 | `speed` | `1.0` | Speech rate multiplier (0.5–2.0) |
 | `threads` | `0` | onnxruntime threads (0 = auto) |
 | `discover` | `true` | Announce via mDNS so Home Assistant auto-discovers the integration |
@@ -65,9 +65,9 @@ data:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.1-py3-none-any.whl" wyoming
+pip install "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.2-py3-none-any.whl" wyoming
 
-PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress large --discover
+PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --stress small --discover
 
 # in another terminal — synthesize a WAV to listen to:
 python scripts/test_client.py "Здравейте! Как сте днес?" --voice woman -o hello.wav
@@ -85,9 +85,12 @@ the `.onnx` files), `--discover`/`--discover-name` (mDNS), `--debug` — see `py
   change the port in `haos/bg-tts/config.yaml`, `run.sh` and the HA integration.
 - **Pronunciation:** English words sound Bulgarian-accented by design; to force a word to stay
   in English the model has no switch — Bulgarian reading is the only mode.
-- **Model updates:** the container pins the bgmtts `0.3.1` wheel; the `.onnx` files are fetched
+- **Model updates:** the container pins the bgmtts `0.3.2` wheel; the `.onnx` files are fetched
   from the Hugging Face repo at first start and cached in `/data` (delete `/data/huggingface`
   to force a refresh).
+- **bgmtts 0.3.2** keeps only the **small** stress model (18 MB): `base` (100 MB) and `large` (238 MB)
+  are gone from the Hugging Face repo — on new text the small one is more accurate. Set `stress: none`
+  to switch automatic stress off and rely on your own `+` marks only.
 - **bgmtts 0.3.1** reads money with cents/stotinki (`14,80 лв.` → „четиринайсет лева и
   осемдесет стотинки“), currency after scale words (`млн.`, `млрд.`, `хил.`), times
   (`18:30 ч.` → „осемнайсет часа и трийсет минути“) and address abbreviations

@@ -14,6 +14,10 @@ SAMPLE_RATE = 24000
 SAMPLE_WIDTH = 2  # bytes (16-bit PCM on the wire)
 CHANNELS = 1
 
+# bgmtts 0.3.2 dropped the base (100 MB) and large (238 MB) stress models: the small
+# one (18 MB) is better on new text. Old configurations are mapped onto it.
+LEGACY_STRESS_SIZES = {"base": "small", "large": "small"}
+
 VOICE_ALIASES = {
     "woman": "woman",
     "жена": "woman",
@@ -47,7 +51,7 @@ class BgVoiceEngine:
 
     def __init__(
         self,
-        stress: Optional[str] = "large",
+        stress: Optional[str] = "small",
         speed: float = 1.0,
         threads: int = 0,
         model_dir: Optional[str] = None,
@@ -59,6 +63,12 @@ class BgVoiceEngine:
 
         if stress in ("none", ""):
             stress = None
+        elif stress in LEGACY_STRESS_SIZES:
+            new_size = LEGACY_STRESS_SIZES[stress]
+            _LOGGER.warning(
+                "Stress model '%s' was removed in bgmtts 0.3.2, using '%s' instead", stress, new_size
+            )
+            stress = new_size
 
         if model_dir:
             model_dir = os.path.abspath(os.path.expanduser(model_dir))
