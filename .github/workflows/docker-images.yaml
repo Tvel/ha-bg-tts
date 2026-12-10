@@ -1,9 +1,16 @@
 name: Build add-on images
 
-# Builds haos/bg-tts on both architectures, with the wheels and the ~90 MB of models
-# baked in, and publishes them to ghcr.io. Home Assistant then *pulls* the image
-# (config.yaml `image: ghcr.io/tvel/bg-tts-{arch}`) instead of building it on the
-# device, so an install never contacts Hugging Face — see docs/RELEASING.md.
+# Builds haos/bg-tts for both architectures with the wheels and the ~90 MB of models baked
+# in, and publishes ONE multi-arch image: ghcr.io/tvel/ha-bg-tts:<version>.
+#
+# Home Assistant pulls that single name (config.yaml `image:`) with platform=linux/amd64 or
+# linux/arm64 — supervisor/docker/interface.py::install() passes MAP_ARCH[arch] to the pull —
+# so the registry resolves the manifest list to the right child. Nothing on the device ever
+# touches Hugging Face: see docs/RELEASING.md.
+#
+# Each architecture is built natively (no QEMU) and pushed as <version>-<arch>; a merge job
+# then creates the manifest list from those two manifests (imagetools create — metadata only,
+# nothing is downloaded or re-uploaded).
 
 on:
   push:
@@ -20,8 +27,6 @@ on:
         default: true
   pull_request:
 
-# `contents: read` at the top is inherited by the called mirror workflow's jobs,
-# which raise it to write themselves.
 permissions:
   contents: read
   packages: write
@@ -35,16 +40,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
-      # ghcr.io namespaces must be lowercase, github.repository_owner is not
-      image_base: ${{ steps.read.outputs.image_base }}
+      image: ${{ steps.read.outputs.image }}
     steps:
       - uses: actions/checkout@v4
       - id: read
         run: |
           version=$(awk -F'"' '/^version:/ {print $2}' "$ADDON_DIR/config.yaml")
           echo "version=$version" | tee "$GITHUB_OUTPUT"
-          base=$(echo "ghcr.io/${{ github.repository_owner }}/bg-tts" | tr '[:upper:]' '[:lower:]')
-          echo "image_base=$base" | tee -a "$GITHUB_OUTPUT"
+          # ghcr.io namespaces must be lowercase, github.repository_owner is not
+          echo "image=$(echo 'ghcr.io/${{ github.repository_owner }}/ha-bg-tts' | tr '[:upper:]' '[:lower:]')" \
+              | tee -a "$GITHUB_OUTPUT"
       - name: Tag must match the add-on version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -63,10 +68,12 @@ jobs:
       matrix:
         include:
           - arch: amd64
+            platform: linux/amd64
             runs_on: ubuntu-24.04
           - arch: aarch64
-            # GitHub-hosted arm64 runner; drop back to ubuntu-latest + QEMU if your
-            # plan has no arm64 runners (add docker/setup-qemu-action before buildx).
+            platform: linux/arm64
+            # GitHub-hosted arm64 runner; drop back to ubuntu-latest + docker/setup-qemu-action
+            # if your plan has no arm64 runners.
             runs_on: ubuntu-24.04-arm
     runs-on: ${{ matrix.runs_on }}
     steps:
@@ -81,38 +88,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build ${{ matrix.arch }} image
+      - name: Build ${{ matrix.arch }}
         uses: docker/build-push-action@v6
         with:
           context: ${{ env.ADDON_DIR }}
-          platforms: linux/${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}
+          platforms: ${{ matrix.platform }}
           # github.event.inputs (not `inputs`) so the expression is valid on push events too
           push: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.event.inputs.push == 'true') }}
-          tags: |
-            ${{ needs.version.outputs.image_base }}-${{ matrix.arch }}:${{ needs.version.outputs.version }}
-            ${{ needs.version.outputs.image_base }}-${{ matrix.arch }}:latest
+          # per-architecture tag; the merge job combines these into ghcr.io/.../ha-bg-tts:<version>
+          tags: ${{ needs.version.outputs.image }}:${{ needs.version.outputs.version }}-${{ matrix.arch }}
           build-args: |
             BUILD_VERSION=${{ needs.version.outputs.version }}
           labels: |
             io.hass.version=${{ needs.version.outputs.version }}
             io.hass.type=addon
             io.hass.arch=${{ matrix.arch }}
-          # mode=max keeps the model layer cached, so the 90 MB download happens
-          # only when models.lock.json or fetch_models.py changes.
+          # mode=max keeps the 90 MB model layer cached, so it is downloaded again only
+          # when models.lock.json or fetch_models.py changes.
           cache-from: type=gha,scope=bg-tts-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=bg-tts-${{ matrix.arch }}
-          # plain single-manifest images: the add-on builder resolves the tag itself
+          # plain image manifests: an attestation index cannot be merged into a clean
+          # two-platform manifest list by `imagetools create`
           provenance: false
+          sbom: false
 
-  smoke-test:
-    name: The image starts and loads its models (${{ matrix.arch }})
+  merge:
+    name: Publish the multi-arch image
     needs: [version, build]
     if: github.event_name != 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, aarch64]
-    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: docker/login-action@v3
         with:
@@ -120,18 +124,58 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Combine both architectures into one manifest list
+        run: |
+          image="${{ needs.version.outputs.image }}"
+          version="${{ needs.version.outputs.version }}"
+
+          docker buildx imagetools create \
+              --tag "$image:$version" \
+              --tag "$image:latest" \
+              "$image:$version-amd64" \
+              "$image:$version-aarch64"
+
+          docker buildx imagetools inspect "$image:$version"
+
+  smoke-test:
+    name: The image starts and loads its models (${{ matrix.arch }})
+    needs: [version, build, merge]
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runs_on: ubuntu-24.04
+          - arch: aarch64
+            platform: linux/arm64
+            runs_on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runs_on }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pulling the merged name on each architecture is also the test that the manifest
+      # list works the way Home Assistant will use it.
       - name: Run the Wyoming server
         run: |
-          image="${{ needs.version.outputs.image_base }}-${{ matrix.arch }}:${{ needs.version.outputs.version }}"
-          docker pull --platform "linux/${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}" "$image"
+          image="${{ needs.version.outputs.image }}:${{ needs.version.outputs.version }}"
+          docker pull --platform "${{ matrix.platform }}" "$image"
+          docker image inspect "$image" --format 'pulled {{.Architecture}}/{{.Os}}'
 
           mkdir -p data
           echo '{"port":10300,"voice":"woman","model":"both","model_size":"full"}' > data/options.json
-          docker run -d --name bg-tts -v "$PWD/data:/data" -p 10300:10300 "$image"
+          docker run -d --name bg-tts -v "$PWD/data:/data" "$image"
 
           for _ in $(seq 1 60); do
               if docker logs bg-tts 2>&1 | grep -q "bgmtts2 ready"; then ready=yes; break; fi
-              if ! docker ps -q -n 1 --filter name=bg-tts | grep -q .; then break; fi
+              if ! docker ps -q --filter name=bg-tts | grep -q .; then break; fi
               sleep 5
           done
 

@@ -1,12 +1,12 @@
 name: "BG TTS (Bulgarian voice)"
 description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts models (7 voices: 5 from bgmtts2 + 2 classic)"
-version: "0.5.0"
+version: "0.5.1"
 slug: "bg_tts"
 stage: stable
-# Prebuilt images built by .github/workflows/docker-images.yaml (multi-arch, models
-# included). With `image` set, Home Assistant pulls instead of building on the device.
-# The {arch} placeholder becomes amd64 or aarch64; the tag is this version.
-image: "ghcr.io/tvel/bg-tts-{arch}"
+# Prebuilt multi-arch image built by .github/workflows/docker-images.yaml (both platforms
+# in one manifest list, models included). With `image` set, Home Assistant pulls instead of
+# building on the device, and picks the child for its own architecture.
+image: "ghcr.io/tvel/ha-bg-tts"
 url: "https://github.com/Tvel/ha-bg-tts"
 startup: system
 boot: auto

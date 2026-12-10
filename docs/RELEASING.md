@@ -10,11 +10,13 @@ are replaced or removed whenever a new version is uploaded.
 
 ```
 Hugging Face ──(pinned by commit + sha256 in models.lock.json)──► GitHub Actions build
-                                                                          │
-                                              ghcr.io/tvel/bg-tts-amd64:<version>
-                                              ghcr.io/tvel/bg-tts-aarch64:<version>
-                                                                          │
-                                                        Home Assistant pulls (config.yaml `image:`)
+                                    │
+             ghcr.io/tvel/ha-bg-tts:<version>            one manifest list ("image").
+              ├── linux/amd64  ◄── built on an x86 runner   Two native builds are pushed as
+              └── linux/arm64  ◄── built on an arm64 runner <version>-amd64 / <version>-aarch64
+                                    │                        and merged by `imagetools create`
+                                    ▼
+                        Home Assistant pulls (config.yaml `image:`)
 ```
 
 ## Why it works
@@ -22,13 +24,16 @@ Hugging Face ──(pinned by commit + sha256 in models.lock.json)──► GitH
 `haos/bg-tts/config.yaml` sets
 
 ```yaml
-image: "ghcr.io/tvel/bg-tts-{arch}"
+image: "ghcr.io/tvel/ha-bg-tts"
 ```
 
 With `image` present the supervisor does **not** build the add-on on the device — it pulls
-`<image>:<version from config.yaml>` with `{arch}` replaced by `amd64` / `aarch64`. Without
-`image` it clones the repo and runs `docker build` on your Home Assistant box, which is why
-older versions needed Hugging Face at install time.
+`<image>:<version from config.yaml>`. The name is a **manifest list** with two entries, and
+`supervisor/docker/interface.py::install()` pulls with `platform=MAP_ARCH[arch]`
+(`linux/amd64` / `linux/arm64`), so the registry hands each device its own child image — no
+`{arch}` placeholder needed. Without `image` the supervisor clones the repo and runs
+`docker build` on your Home Assistant box, which is why older versions needed Hugging Face at
+install time.
 
 Consequences:
 
@@ -56,10 +61,12 @@ git tag v0.5.1 && git push origin v0.5.1
 #    (merge to the default branch / publish the release) so the add-on store picks it up
 ```
 
-The workflow builds both architectures, pushes
-`ghcr.io/tvel/bg-tts-{amd64,aarch64}:<version>` (+ `:latest`), and then a smoke job pulls each
-image and waits for `bgmtts2 ready` in the log, failing if the models are not taken from the
-image. Only after that job is green should the version bump become visible to users.
+The workflow builds both architectures natively (no QEMU), pushes them as
+`ghcr.io/tvel/ha-bg-tts:<version>-amd64` / `-aarch64`, merges those two manifests into
+`ghcr.io/tvel/ha-bg-tts:<version>` (+ `:latest`) with `docker buildx imagetools create`, and then
+a smoke job pulls the **merged** name on each architecture — which also proves the manifest list
+works the way Home Assistant will use it — and requires `bgmtts2 ready` plus "built into the image"
+in the log. Only after those jobs are green should the version bump become visible to users.
 
 To rebuild an already-pushed tag (cache eviction, a patched base image, a failed run): **Actions →
 Build add-on images → Run workflow**, on the commit the tag points at. It reads the version from

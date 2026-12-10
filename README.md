@@ -56,7 +56,8 @@ Other spellings are accepted too: `жена`, `мъж`, `жена2`, `жена 3
 1. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
    Repositories**, add `https://github.com/Tvel/ha-bg-tts` and reload add-on stores.
 2. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
-   - Home Assistant **pulls a ready-made image** (`ghcr.io/tvel/bg-tts-<arch>`): the code and
+   - Home Assistant **pulls a ready-made image** (`ghcr.io/tvel/ha-bg-tts`, one image with both
+     amd64 and arm64 inside — it gets the right one automatically): the code and
      all model files are inside it, so there is **no first-start download and no Hugging Face
      access** — nothing breaks when the model author uploads a new version.
      The image is ~185 MB (90 MB of models); download it once over the network, then it is cached.
@@ -175,6 +176,11 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
   „Д-р“), shortens the gap between words to 25 ms and keeps the pitch when `speed` is above 1.2.
 
 ## Add-on changes
+
+- **0.5.1** the image is published under the repository name as a **single multi-arch image**:
+  `ghcr.io/tvel/ha-bg-tts:<version>` with `linux/amd64` and `linux/arm64` in one manifest list
+  (the two native builds are still pushed as `<version>-amd64` / `<version>-aarch64` and merged).
+  Nothing else changes.
 
 - **0.5.0** the add-on is **published as a prebuilt Docker image** (`image:` in `config.yaml`) with
   the wheels and all model files inside, built by GitHub Actions for `amd64` and `aarch64`.
