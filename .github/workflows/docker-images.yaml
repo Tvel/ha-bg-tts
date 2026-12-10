@@ -20,12 +20,13 @@ on:
         default: true
   pull_request:
 
+# `contents: read` at the top is inherited by the called mirror workflow's jobs,
+# which raise it to write themselves.
 permissions:
   contents: read
   packages: write
 
 env:
-  IMAGE_BASE: ghcr.io/${{ github.repository_owner }}/bg-tts
   ADDON_DIR: haos/bg-tts
 
 jobs:
@@ -34,12 +35,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
+      # ghcr.io namespaces must be lowercase, github.repository_owner is not
+      image_base: ${{ steps.read.outputs.image_base }}
     steps:
       - uses: actions/checkout@v4
       - id: read
         run: |
           version=$(awk -F'"' '/^version:/ {print $2}' "$ADDON_DIR/config.yaml")
           echo "version=$version" | tee "$GITHUB_OUTPUT"
+          base=$(echo "ghcr.io/${{ github.repository_owner }}/bg-tts" | tr '[:upper:]' '[:lower:]')
+          echo "image_base=$base" | tee -a "$GITHUB_OUTPUT"
       - name: Tag must match the add-on version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -81,10 +86,11 @@ jobs:
         with:
           context: ${{ env.ADDON_DIR }}
           platforms: linux/${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}
-          push: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push) }}
+          # github.event.inputs (not `inputs`) so the expression is valid on push events too
+          push: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.event.inputs.push == 'true') }}
           tags: |
-            ${{ env.IMAGE_BASE }}-${{ matrix.arch }}:${{ needs.version.outputs.version }}
-            ${{ env.IMAGE_BASE }}-${{ matrix.arch }}:latest
+            ${{ needs.version.outputs.image_base }}-${{ matrix.arch }}:${{ needs.version.outputs.version }}
+            ${{ needs.version.outputs.image_base }}-${{ matrix.arch }}:latest
           build-args: |
             BUILD_VERSION=${{ needs.version.outputs.version }}
           labels: |
@@ -116,7 +122,7 @@ jobs:
 
       - name: Run the Wyoming server
         run: |
-          image="$IMAGE_BASE-${{ matrix.arch }}:${{ needs.version.outputs.version }}"
+          image="${{ needs.version.outputs.image_base }}-${{ matrix.arch }}:${{ needs.version.outputs.version }}"
           docker pull --platform "linux/${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}" "$image"
 
           mkdir -p data
@@ -137,14 +143,3 @@ jobs:
           docker logs bg-tts 2>&1 | grep -q "built into the image" \
               || { echo "::error::models were not taken from the image"; exit 1; }
           docker rm -f bg-tts
-
-  models-mirror:
-    name: Mirror the pinned models to a GitHub release
-    needs: version
-    if: github.event_name != 'pull_request'
-    # A backup for the day a pinned revision disappears from Hugging Face: the release
-    # assets form a flat mirror that fetch_models.py can use via BG_MODELS_MIRROR.
-    uses: ./.github/workflows/mirror-models.yaml
-    with:
-      release_tag: models-latest
-    secrets: inherit

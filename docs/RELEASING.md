@@ -61,6 +61,11 @@ The workflow builds both architectures, pushes
 image and waits for `bgmtts2 ready` in the log, failing if the models are not taken from the
 image. Only after that job is green should the version bump become visible to users.
 
+To rebuild an already-pushed tag (cache eviction, a patched base image, a failed run): **Actions →
+Build add-on images → Run workflow**, on the commit the tag points at. It reads the version from
+`config.yaml`, so it republishes the same tags. Leave the mirror out of this path — it is a
+separate manual workflow, so a release build never depends on another file existing at that ref.
+
 One-time repository setup:
 
 * GitHub Actions needs `packages: write` (already set) — the built-in `GITHUB_TOKEN` pushes to
@@ -78,8 +83,9 @@ it if the repository goes inactive and its old LFS data is cleaned up. Two defen
 
 1. **Mirror.** `.github/workflows/mirror-models.yaml` uploads all locked files as assets of the
    `models-latest` release, served flat from
-   `https://github.com/Tvel/ha-bg-tts/releases/download/models-latest/<file>`. Re-run it
-   whenever the lock changes so the mirror is already complete when you need it.
+   `https://github.com/Tvel/ha-bg-tts/releases/download/models-latest/<file>`. It is a manual
+   workflow on purpose — run it from **Actions → Mirror pinned models → Run workflow** whenever
+   `models.lock.json` changes, so the mirror is already complete before you ever need it.
 2. **Build from the mirror.** `haos/bg-tts/fetch_models.py` tries
    `BG_MODELS_MIRROR` first when it is set:
 

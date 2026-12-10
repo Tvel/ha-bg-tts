@@ -4,7 +4,9 @@ name: Mirror pinned models
 # GitHub release. The assets are served flat from
 #   https://github.com/<owner>/<repo>/releases/download/<release_tag>/<file>
 # which is exactly the layout haos/bg-tts/fetch_models.py expects in BG_MODELS_MIRROR.
-# Run it after changing models.lock.json so the mirror is complete before you need it.
+# Run it from the Actions tab ("Run workflow") after changing models.lock.json, so the mirror is
+# complete before you ever need it. It is not part of the release build, but another workflow can
+# call it with `uses:` if you want that.
 
 on:
   workflow_call:
