@@ -43,17 +43,25 @@ Other spellings are accepted too: `жена`, `мъж`, `жена2`, `жена 3
 | `repository.yaml` | Home Assistant OS **custom add-on repository** manifest (repo root = required location) |
 | `haos/bg-tts/` | The HAOS add-on: `config.yaml`, `Dockerfile`, `run.sh` and the server package |
 | `haos/bg-tts/bgwyoming/` | The Wyoming server Python package (also usable standalone) |
+| `haos/bg-tts/wheels/` | The `bgmtts` / `bgmtts2` wheels (not on PyPI) vendored so builds do not depend on Hugging Face URLs |
+| `haos/bg-tts/models.lock.json` | Every upstream file pinned to a commit + sha256 |
+| `haos/bg-tts/fetch_models.py` | Downloads and verifies those files while the image is built |
+| `.github/workflows/` | Builds the multi-arch images with the models inside → `ghcr.io`, plus a model mirror job |
+| `scripts/vendor_artifacts.py` | Refresh the pins / re-vendor the wheels when a new bgmtts version appears |
 | `scripts/test_client.py` | Standalone Wyoming client to test the server without Home Assistant |
+| `docs/RELEASING.md` | How the prebuilt images work and how to publish a version |
 
 ## Install on Home Assistant OS
 
 1. In Home Assistant: **Settings → Devices & Services → Add-ons → ⋮ (top right) →
    Repositories**, add `https://github.com/Tvel/ha-bg-tts` and reload add-on stores.
 2. Install **BG TTS (Bulgarian voice)** from the add-on store and start it.
-   - The **first start downloads ~93 MB of model files** into the add-on's `/data` folder:
-     bgmtts2 45 MB + 18 MB stress model, bgmtts 12 MB + 18 MB stress model.
-     Set `model` to a single model (or `model_size: small`) if you want a smaller download.
-   - Check the add-on **Log** until you see `bgmtts2 ready` and `bgmtts ready`.
+   - Home Assistant **pulls a ready-made image** (`ghcr.io/tvel/bg-tts-<arch>`): the code and
+     all model files are inside it, so there is **no first-start download and no Hugging Face
+     access** — nothing breaks when the model author uploads a new version.
+     The image is ~185 MB (90 MB of models); download it once over the network, then it is cached.
+   - Check the add-on **Log**: it should say `Using the model files built into the image`, then
+     `bgmtts2 ready` and `bgmtts ready` a moment later.
 3. Start the add-on. It announces itself via **mDNS** (`_wyoming._tcp`), so Home Assistant
    should pop up a **"New device found — bgmtts"** discovery card — click **Add**.
    (If you prefer manual: **Settings → Devices & Services → Add Integration → Wyoming Protocol**,
@@ -102,10 +110,7 @@ set `model: bgmtts2` (about 200 MB, 5 voices), and `model_size: small` trims it 
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install \
-  "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.2-py3-none-any.whl" \
-  "bgmtts2 @ https://huggingface.co/monydochev/bgmtts2/resolve/main/bgmtts2-0.4.8-py3-none-any.whl" \
-  wyoming zeroconf
+pip install haos/bg-tts/wheels/*.whl wyoming zeroconf   # the vendored wheels, no Hugging Face URL needed
 
 PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --models both --discover
 
@@ -132,9 +137,12 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
   `classic-*` voice the brackets are spoken as text.
 - **Pronunciation:** English words sound Bulgarian-accented by design; to force a word to stay
   in English the models have no switch — Bulgarian reading is the only mode.
-- **Model updates:** the container pins the `bgmtts 0.3.2` and `bgmtts2 0.4.8` wheels; the `.onnx`
-  files are fetched from the Hugging Face repos at first start and cached in `/data`
-  (delete `/data/huggingface` to force a refresh).
+- **Model updates:** the wheels are vendored in `haos/bg-tts/wheels/` and the `.onnx` files are
+  pinned by commit + sha256 in `haos/bg-tts/models.lock.json`; both are baked into the published
+  image. Updating the models is therefore a repo change (`scripts/vendor_artifacts.py`, then a new
+  add-on version), never something that happens on your Home Assistant by itself.
+  Upgrading from ≤ 0.4.x? The old `/data/huggingface` cache (~93 MB) is not used any more and can
+  be deleted.
 - **bgmtts2 0.4.2 – 0.4.8** is mostly pronunciation work, no new voices and no API changes:
   a hand-placed stress mark always wins and marks on several vowels of one word are all kept,
   `U+0331` after a word means „no stress“ (0.4.8); six rules for the stress that depends on the
@@ -167,6 +175,14 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
   „Д-р“), shortens the gap between words to 25 ms and keeps the pitch when `speed` is above 1.2.
 
 ## Add-on changes
+
+- **0.5.0** the add-on is **published as a prebuilt Docker image** (`image:` in `config.yaml`) with
+  the wheels and all model files inside, built by GitHub Actions for `amd64` and `aarch64`.
+  Installing or updating no longer builds on the device and never downloads from Hugging Face —
+  the disappearance of an old `resolve/main/...` wheel or model file can no longer break an install.
+  First start is instant (`Using the model files built into the image`). Behaviour, voices and
+  options are unchanged; if a hand-built image has no models, the old `/data` download fallback
+  still kicks in.
 
 - **0.4.8** bgmtts2 **0.4.8** — better stress and numbers, same 7 voices and same options:
   context-aware stress rules („спо́ред“, „заповедта́“, „ще мълча“, „двама си́на“), own stress for „не“,

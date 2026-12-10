@@ -1,0 +1,55 @@
+name: Mirror pinned models
+
+# Uploads every model file listed in haos/bg-tts/models.lock.json as an asset of a
+# GitHub release. The assets are served flat from
+#   https://github.com/<owner>/<repo>/releases/download/<release_tag>/<file>
+# which is exactly the layout haos/bg-tts/fetch_models.py expects in BG_MODELS_MIRROR.
+# Run it after changing models.lock.json so the mirror is complete before you need it.
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release that holds the model assets"
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release that holds the model assets"
+        type: string
+        required: false
+        default: models-latest
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the pinned model files
+        run: |
+          python3 haos/bg-tts/fetch_models.py --dir models
+          ls -l models
+
+      - name: Create the release if it does not exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ inputs.release_tag }}"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" \
+                 --target "$GITHUB_SHA" \
+                 --title "BG TTS model mirror" \
+                 --notes "Pinned copies of the bgmtts/bgmtts2 .onnx files, used as a \
+          fallback mirror when a revision is no longer served by Hugging Face. \
+          See haos/bg-tts/models.lock.json." \
+                 --prerelease
+
+      - name: Upload the assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ inputs.release_tag }}" models/*.onnx --clobber

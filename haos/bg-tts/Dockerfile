@@ -2,24 +2,46 @@
 # and multi-arch (amd64 + aarch64) wheels are published for manylinux.
 FROM python:3.12-slim
 
-# Home Assistant OS add-on labels (the builder replaces VERSION with the add-on version)
-LABEL io.hass.version="VERSION" io.hass.type="addon" io.hass.arch="aarch64|amd64"
+# Home Assistant OS add-on labels. The add-on builder (and our GitHub Actions build)
+# pass BUILD_VERSION / --label io.hass.version, so the default only shows up in a plain
+# `docker build` without arguments.
+ARG BUILD_VERSION=dev
+LABEL io.hass.version="${BUILD_VERSION}" io.hass.type="addon" io.hass.arch="aarch64|amd64"
 
-# Pin the bgmtts wheels from the Hugging Face repos (no PyPI packages):
-#   bgmtts  — 2 classic voices, 12 MB model
-#   bgmtts2 — 5 voices, direct speech, more expressive, 45 MB model (15 MB small copy)
-RUN pip install --no-cache-dir \
-        "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.2-py3-none-any.whl" \
-        "bgmtts2 @ https://huggingface.co/monydochev/bgmtts2/resolve/main/bgmtts2-0.4.8-py3-none-any.whl" \
-        wyoming \
-        zeroconf
+# ---------------------------------------------------------------------------
+# Code: the bgmtts wheels are vendored in ./wheels (see wheels/README.md).
+# They are not on PyPI, and a `huggingface.co/.../resolve/main/<pkg>-0.3.2-...whl`
+# URL stops working as soon as the author uploads a newer wheel, so the image
+# installs what is in git and only verifies the checksums.
+# ---------------------------------------------------------------------------
+COPY models.lock.json /opt/bg-tts/models.lock.json
+COPY fetch_models.py /opt/fetch_models.py
+COPY wheels/ /opt/wheels/
+RUN python /opt/fetch_models.py --only-wheels --wheels-dir /opt/wheels \
+            --lock /opt/bg-tts/models.lock.json \
+    && pip install --no-cache-dir /opt/wheels/*.whl wyoming zeroconf \
+    && rm -rf /opt/wheels
+
+# ---------------------------------------------------------------------------
+# Models: ~90 MB of .onnx files pinned by commit + sha256 in the lock file, baked
+# into the image. Home Assistant pulls the finished image from ghcr.io (config.yaml
+# `image:`), so an install never touches Hugging Face: no first-start download and
+# nothing breaks when the author renames or removes a file upstream.
+# BG_MODELS_MIRROR can point at a flat mirror of the files (a GitHub release, see
+# .github/workflows/mirror-models.yaml) if a pinned revision ever stops being served.
+# ---------------------------------------------------------------------------
+ENV BG_MODELS_DIR=/usr/share/bgmodels
+RUN python /opt/fetch_models.py --dir "$BG_MODELS_DIR" --lock /opt/bg-tts/models.lock.json \
+    && rm -rf /opt/bg-tts /opt/fetch_models.py
 
 WORKDIR /app
 COPY bgwyoming/ /app/bgwyoming/
 COPY run.sh /app/run.sh
 RUN chmod +x /app/run.sh
 
-# The Wyoming models are downloaded to /data (add-on persistent storage) on first start
+# The Wyoming port and voices come from /data/options.json at start (see run.sh).
+# If the baked models are ever incomplete, run.sh falls back to downloading them
+# into the add-on's persistent /data folder, like before.
 ENV PYTHONUNBUFFERED=1
 
 CMD ["/app/run.sh"]

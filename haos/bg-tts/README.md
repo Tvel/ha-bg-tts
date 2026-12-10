@@ -24,9 +24,10 @@ pronounced with a Bulgarian accent.
 
 ## After starting the add-on
 
-1. First start downloads the model files (bgmtts2 ≈ 45 MB + 18 MB stress model,
-   bgmtts ≈ 12 MB + 18 MB stress model; less if you set `model` or `model_size: small`) —
-   wait until the log shows `bgmtts2 ready` and `bgmtts ready`.
+1. The models are inside the image Home Assistant pulled, so the log shows
+   `Using the model files built into the image` and then `bgmtts2 ready` / `bgmtts ready`
+   after a second or two — no download on first start.
+   (Only a hand-built image without models falls back to downloading them into `/data`.)
 2. Add the **Wyoming Protocol** integration pointing at this host on port **10300**.
 3. Select **bgmtts** as the text-to-speech engine in **Settings → Voice assistants**,
    or call `tts.speak` with entity `tts.bgmtts` and `voice: woman` (or `man`, `woman2`, `man2`,

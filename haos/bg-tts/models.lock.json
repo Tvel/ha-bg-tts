@@ -1,0 +1,103 @@
+{
+  "_comment": [
+    "Everything the BG TTS add-on image needs from the authors' Hugging Face repos,",
+    "pinned to an exact commit (revision) and verified by sha256.",
+    "Hugging Face replaces files on 'main' when a new version is uploaded, so 'latest'",
+    "URLs are not a durable dependency - fetch_models.py refuses anything that does not",
+    "match these hashes. Regenerate with scripts/vendor_artifacts.py --write-lock.",
+    "",
+    "The .onnx files all go into one flat folder: bgmtts and bgmtts2 read them from",
+    "--model-dir and their file names do not collide (stress_small.onnx is the same",
+    "file in both repos, so it is stored once).",
+    "",
+    "Only the files needed by TTS.synth() are listed; the streaming decoder copies",
+    "(decoder_prosody*, decoder_gen*) are not used by the Wyoming server.",
+    "Total: 90 MB of models + 1.5 MB of wheels."
+  ],
+  "engines": {
+    "bgmtts": {
+      "voices": ["classic-woman", "classic-man"],
+      "files": ["text.int8.onnx", "decoder.int8.onnx", "stress_small.onnx"]
+    },
+    "bgmtts2": {
+      "voices": ["woman", "man", "woman2", "man2", "woman3"],
+      "files_full": ["text.onnx", "decoder.onnx", "stress_small.onnx"],
+      "files_small": ["text.fp16.onnx", "decoder.mix.onnx", "stress_small.onnx"]
+    }
+  },
+  "models": [
+    {
+      "file": "text.int8.onnx",
+      "used_by": ["bgmtts"],
+      "repo": "monydochev/bgmtts",
+      "revision": "ab2c14f57baddbf6364a3d734555210df9bde4c1",
+      "sha256": "86fdbb36cbc359360f94dd4b9ca253f064c7195b630457d1764ce3f530ce9a37",
+      "bytes": 1978180
+    },
+    {
+      "file": "decoder.int8.onnx",
+      "used_by": ["bgmtts"],
+      "repo": "monydochev/bgmtts",
+      "revision": "ab2c14f57baddbf6364a3d734555210df9bde4c1",
+      "sha256": "f2e99b82dd11496a70b982754d73af21e28f004e68944d6d816755db58ed4169",
+      "bytes": 9818014
+    },
+    {
+      "file": "text.onnx",
+      "used_by": ["bgmtts2 (model_size: full)"],
+      "repo": "monydochev/bgmtts2",
+      "revision": "5e741c0fc7ba5dab7fb38bf0ba9c63971464cdf8",
+      "sha256": "b142c5e6d345ea62fd8f7e3773a36f14c9fdfbf58e57679345b3d979cf6e7a2d",
+      "bytes": 7832219
+    },
+    {
+      "file": "decoder.onnx",
+      "used_by": ["bgmtts2 (model_size: full)"],
+      "repo": "monydochev/bgmtts2",
+      "revision": "5e741c0fc7ba5dab7fb38bf0ba9c63971464cdf8",
+      "sha256": "4c12ed692698bbd3beec27059e1a59f02a3d9e0f3b53b6cad4d0820da3d57e39",
+      "bytes": 37139846
+    },
+    {
+      "file": "text.fp16.onnx",
+      "used_by": ["bgmtts2 (model_size: small)"],
+      "repo": "monydochev/bgmtts2",
+      "revision": "5e741c0fc7ba5dab7fb38bf0ba9c63971464cdf8",
+      "sha256": "c15474d6576b480438502b0225dc94c20536b4df3e77ed5470d349c1c3e0a598",
+      "bytes": 3924432
+    },
+    {
+      "file": "decoder.mix.onnx",
+      "used_by": ["bgmtts2 (model_size: small)"],
+      "repo": "monydochev/bgmtts2",
+      "revision": "5e741c0fc7ba5dab7fb38bf0ba9c63971464cdf8",
+      "sha256": "777e6d3c82a9ccfa9f9ef2d9766d85d3bdd7330955447fd3835c8576b8465103",
+      "bytes": 10930184
+    },
+    {
+      "file": "stress_small.onnx",
+      "used_by": ["bgmtts", "bgmtts2"],
+      "repo": "monydochev/bgmtts2",
+      "revision": "5e741c0fc7ba5dab7fb38bf0ba9c63971464cdf8",
+      "sha256": "608529df8a9050bb18e2c2ba586b0d5bc7aa095ad91cf0c470b20d3cfef6f5c8",
+      "bytes": 18430612,
+      "note": "byte identical in both repos (bgmtts ab2c14f has the same sha256)"
+    }
+  ],
+  "wheels": [
+    {
+      "file": "bgmtts-0.3.2-py3-none-any.whl",
+      "repo": "monydochev/bgmtts",
+      "revision": "ab2c14f57baddbf6364a3d734555210df9bde4c1",
+      "sha256": "2d59671be1aea757316e21396b9977194ed053797d426a41438189d581a60f48",
+      "bytes": 733546
+    },
+    {
+      "file": "bgmtts2-0.4.8-py3-none-any.whl",
+      "repo": "monydochev/bgmtts2",
+      "revision": "5e741c0fc7ba5dab7fb38bf0ba9c63971464cdf8",
+      "sha256": "ac6b92bd8d8f80ba159297a0aad0902297bb02b938e376cc2251ee511afe1b3b",
+      "bytes": 769356
+    }
+  ]
+}
