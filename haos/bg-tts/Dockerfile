@@ -10,7 +10,7 @@ LABEL io.hass.version="VERSION" io.hass.type="addon" io.hass.arch="aarch64|amd64
 #   bgmtts2 — 5 voices, direct speech, more expressive, 45 MB model (15 MB small copy)
 RUN pip install --no-cache-dir \
         "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.2-py3-none-any.whl" \
-        "bgmtts2 @ https://huggingface.co/monydochev/bgmtts2/resolve/main/bgmtts2-0.4.1-py3-none-any.whl" \
+        "bgmtts2 @ https://huggingface.co/monydochev/bgmtts2/resolve/main/bgmtts2-0.4.8-py3-none-any.whl" \
         wyoming \
         zeroconf
 

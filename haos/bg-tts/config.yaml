@@ -1,6 +1,6 @@
 name: "BG TTS (Bulgarian voice)"
 description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts models (7 voices: 5 from bgmtts2 + 2 classic)"
-version: "0.4.0"
+version: "0.4.8"
 slug: "bg_tts"
 stage: stable
 url: "https://github.com/Tvel/ha-bg-tts"

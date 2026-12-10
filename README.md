@@ -14,7 +14,9 @@ A **Wyoming protocol text-to-speech server** for Home Assistant using the Bulgar
   (the models are Bulgarian-only — brand names and English phrases work, but don't expect a native English voice)
 - **Text normalization:** numbers, dates, times, currency, units, phone numbers and abbreviations are read out correctly
 - **Stress marks:** automatic (18 MB ONNX stress model, no dictionary); mark rare words with `+` before the stressed
-  vowel (`муз+ика`) or an accent (`му́зика`) — any other `+` is read as „плюс“
+  vowel (`муз+ика`) or an accent (`му́зика`) — any other `+` is read as „плюс“. Your own marks always win (bgmtts2 0.4.8),
+  a word may keep marks on several vowels (`дво̀ета̀жен`), and `U+0331` right after a word reads it without a stress
+  (`според̱`)
 - **Speed:** ~15–20x faster than real time on a modest CPU (`RTF ≈ 0.06`); above `1.2` the speech is generated at
   normal tempo and then sped up with the pitch kept, so fast announcements stay clear
 - **License:** both models and their code are **MIT** — free for any use, including commercial
@@ -102,7 +104,7 @@ set `model: bgmtts2` (about 200 MB, 5 voices), and `model_size: small` trims it 
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install \
   "bgmtts @ https://huggingface.co/monydochev/bgmtts/resolve/main/bgmtts-0.3.2-py3-none-any.whl" \
-  "bgmtts2 @ https://huggingface.co/monydochev/bgmtts2/resolve/main/bgmtts2-0.4.1-py3-none-any.whl" \
+  "bgmtts2 @ https://huggingface.co/monydochev/bgmtts2/resolve/main/bgmtts2-0.4.8-py3-none-any.whl" \
   wyoming zeroconf
 
 PYTHONPATH=haos/bg-tts python -m bgwyoming --uri tcp://0.0.0.0:10300 --models both --discover
@@ -130,11 +132,26 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
   `classic-*` voice the brackets are spoken as text.
 - **Pronunciation:** English words sound Bulgarian-accented by design; to force a word to stay
   in English the models have no switch — Bulgarian reading is the only mode.
-- **Model updates:** the container pins the `bgmtts 0.3.2` and `bgmtts2 0.4.1` wheels; the `.onnx`
+- **Model updates:** the container pins the `bgmtts 0.3.2` and `bgmtts2 0.4.8` wheels; the `.onnx`
   files are fetched from the Hugging Face repos at first start and cached in `/data`
   (delete `/data/huggingface` to force a refresh).
-- **bgmtts2 0.4.x** adds the fifth voice `жена3` / `woman3` (0.4.0) and keeps only the small
-  18 MB stress model (0.4.1); 0.3.x added the 15 MB `small` copy, and 0.3.0 fixed the pauses
+- **bgmtts2 0.4.2 – 0.4.8** is mostly pronunciation work, no new voices and no API changes:
+  a hand-placed stress mark always wins and marks on several vowels of one word are all kept,
+  `U+0331` after a word means „no stress“ (0.4.8); six rules for the stress that depends on the
+  neighbouring words — „спо́ред“ and „като“ are unstressed, the subject „те“ and „сто“ are stressed,
+  the article after a feminine noun carries the stress („заповедта́“), a verb after „ще“ / „да“ is said with „ъ“
+  („ще мълча“, „да държа“), and a noun after a number takes its count form („четиридесет съ́да“,
+  „двама си́на“) (0.4.7); numbers of 13+ digits (ISBN, barcodes, card numbers) are read digit by
+  digit instead of failing, `1 000 000 000` is „един милиард“ and „трилион“ is known (0.4.6);
+  „не“ keeps its own stress before adjectives, adverbs, comparatives, prepositions, conjunctions and
+  pronouns („не малко“, „не по-малки“, „не за“, „не той“) while it stays unstressed before verbs
+  („не знае“) (0.4.4, 0.4.5); ordinary words are no longer cut in two with two stresses
+  („подозрението“, „географът“), „б. пр.“ / „бел. ред.“ / „б. а.“ are read out in full (0.4.3);
+  a stressed final „а“ / „я“ is said „ъ“ where the standard speech has it („четат“, „града“,
+  „частта“), and letters of other Cyrillic alphabets (ы, ў, ђ, є …) are read with the nearest
+  Bulgarian ones instead of refusing the sentence (0.4.2).
+- **bgmtts2 0.4.0 / 0.4.1** added the fifth voice `жена3` / `woman3` and kept only the small
+  18 MB stress model; 0.3.x added the 15 MB `small` copy, and 0.3.0 fixed the pauses
   (no stretched sounds before a comma, no faint echo after words) and softened the sibilants.
 - **bgmtts 0.3.2** keeps only the **small** stress model (18 MB): `base` (100 MB) and `large` (238 MB)
   are gone from the Hugging Face repo — on new text the small one is more accurate. Since there is now
@@ -151,6 +168,11 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
 
 ## Add-on changes
 
+- **0.4.8** bgmtts2 **0.4.8** — better stress and numbers, same 7 voices and same options:
+  context-aware stress rules („спо́ред“, „заповедта́“, „ще мълча“, „двама си́на“), own stress for „не“,
+  words no longer split in two, 13+ digit numbers read digit by digit, and hand-placed stress marks
+  that always win (`муз+ика`, `дво̀ета̀жен`, `според̱`). No model files were added or removed, so the
+  download size is unchanged.
 - **0.4.0** serves **bgmtts2** next to **bgmtts**: 7 voices (`woman`, `man`, `woman2`, `man2`,
   `woman3`, `classic-woman`, `classic-man`), mid-text voice tags and direct speech.
   **`woman` and `man` are now the bgmtts2 voices** — they were the original bgmtts ones; use

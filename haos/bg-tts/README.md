@@ -48,6 +48,8 @@ two classic voices, and `model_size: small` to use less memory.
 
 Stress marks are always predicted automatically by the 18 MB stress model that both models ship —
 there is only one, so there is no option for it. Rare words can still be marked by hand:
-`муз+ика` or `му́зика`.
+`муз+ика` or `му́зика`. Since bgmtts2 0.4.8 a hand-placed mark always wins (also over the rules
+that look at the neighbouring words), a word may carry marks on several vowels (`дво̀ета̀жен`), and
+`U+0331` right after a word makes it read with no stress at all (`според̱`, not shown in text output).
 
 Model licenses: **MIT** (free for any use, including commercial).
