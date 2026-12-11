@@ -1,6 +1,6 @@
 name: Build add-on images
 
-# Builds haos/bg-tts for both architectures with the wheels and the ~90 MB of models baked
+# Builds haos/bg-tts for both architectures with the wheels and the ~160 MB of models baked
 # in, and publishes ONE multi-arch image: ghcr.io/tvel/ha-bg-tts:<version>.
 #
 # Home Assistant pulls that single name (config.yaml `image:`) with platform=linux/amd64 or
@@ -103,7 +103,7 @@ jobs:
             io.hass.version=${{ needs.version.outputs.version }}
             io.hass.type=addon
             io.hass.arch=${{ matrix.arch }}
-          # mode=max keeps the 90 MB model layer cached, so it is downloaded again only
+          # mode=max keeps the 160 MB model layer cached, so it is downloaded again only
           # when models.lock.json or fetch_models.py changes.
           cache-from: type=gha,scope=bg-tts-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=bg-tts-${{ matrix.arch }}
@@ -170,11 +170,11 @@ jobs:
           docker image inspect "$image" --format 'pulled {{.Architecture}}/{{.Os}}'
 
           mkdir -p data
-          echo '{"port":10300,"voice":"woman","model":"both","model_size":"full"}' > data/options.json
+          echo '{"port":10300,"voice":"woman","model":"all","model_size":"full"}' > data/options.json
           docker run -d --name bg-tts -v "$PWD/data:/data" "$image"
 
           for _ in $(seq 1 60); do
-              if docker logs bg-tts 2>&1 | grep -q "bgmtts2 ready"; then ready=yes; break; fi
+              if docker logs bg-tts 2>&1 | grep -q "bgmtts3 ready"; then ready=yes; break; fi
               if ! docker ps -q --filter name=bg-tts | grep -q .; then break; fi
               sleep 5
           done
@@ -186,4 +186,9 @@ jobs:
           fi
           docker logs bg-tts 2>&1 | grep -q "built into the image" \
               || { echo "::error::models were not taken from the image"; exit 1; }
+          docker logs bg-tts 2>&1 | grep -q "bgmtts ready" \
+              || { echo "::error::bgmtts did not become ready"; exit 1; }
+          # bgmtts3 reads English words through the espeak-ng binary shipped in the image
+          docker run --rm --entrypoint espeak-ng "$image" --version | head -1 \
+              || { echo "::error::espeak-ng is missing from the image"; exit 1; }
           docker rm -f bg-tts

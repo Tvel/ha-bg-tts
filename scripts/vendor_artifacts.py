@@ -12,6 +12,10 @@ Both kinds are pinned in ``haos/bg-tts/models.lock.json`` by Hugging Face commit
 (``revision``) and ``sha256``, because ``resolve/main/...`` URLs are replaced whenever
 the owner uploads a new version.
 
+bgmtts3 reuses bgmtts2's file names (``text.onnx``, ``decoder.onnx`` …) for different
+files, so its artifacts get ``"dir": "bgmtts3"`` (a subfolder of the model dir) and a
+``"mirror_name"`` (the flat mirror of a GitHub release cannot hold two ``text.onnx``).
+
 Commands:
     vendor_artifacts.py lock     regenerate models.lock.json from the Hugging Face API
     vendor_artifacts.py wheels   (re)download the pinned wheels into haos/bg-tts/wheels/
@@ -30,6 +34,7 @@ then bump ``version`` in ``haos/bg-tts/config.yaml`` and follow docs/RELEASING.m
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import urllib.request
@@ -44,18 +49,40 @@ sys.path.insert(0, str(ADDON))
 
 from fetch_models import HF_BASE, check, download, sha256_of  # noqa: E402
 
-REPOS = ("monydochev/bgmtts", "monydochev/bgmtts2")
+REPOS = ("monydochev/bgmtts", "monydochev/bgmtts2", "monydochev/bgmtts3")
 
-# (file, repo to take it from, who needs it) — the flat --model-dir folder holds one
-# copy of each; stress_small.onnx is byte identical in both repos.
+
+def model_file(name, repo, used_by, dir=None, mirror_name=None):
+    """One pinned model artifact; ``dir`` is its subfolder, ``mirror_name`` its flat-mirror alias."""
+    return {"name": name, "repo": repo, "used_by": used_by, "dir": dir, "mirror_name": mirror_name}
+
+
+# What --model-dir needs, per engine. The flat folder holds one copy of each name;
+# stress_small.onnx is byte identical in both repos (bgmtts3 reads it through a symlink
+# created by the Dockerfile). bgmtts3's names collide with bgmtts2's, so it gets its
+# own "bgmtts3/" subfolder and "bgmtts3-..." mirror names.
 MODEL_FILES = (
-    ("text.int8.onnx", "monydochev/bgmtts", ["bgmtts"]),
-    ("decoder.int8.onnx", "monydochev/bgmtts", ["bgmtts"]),
-    ("text.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: full)"]),
-    ("decoder.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: full)"]),
-    ("text.fp16.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: small)"]),
-    ("decoder.mix.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: small)"]),
-    ("stress_small.onnx", "monydochev/bgmtts2", ["bgmtts", "bgmtts2"]),
+    model_file("text.int8.onnx", "monydochev/bgmtts", ["bgmtts"]),
+    model_file("decoder.int8.onnx", "monydochev/bgmtts", ["bgmtts"]),
+    model_file("text.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: full)"]),
+    model_file("decoder.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: full)"]),
+    model_file("text.fp16.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: small)"]),
+    model_file("decoder.mix.onnx", "monydochev/bgmtts2", ["bgmtts2 (model_size: small)"]),
+    model_file("stress_small.onnx", "monydochev/bgmtts2", ["bgmtts", "bgmtts2", "bgmtts3"]),
+    model_file("text.onnx", "monydochev/bgmtts3", ["bgmtts3 (model_size: full)"],
+               dir="bgmtts3", mirror_name="bgmtts3-text.onnx"),
+    model_file("prosody.onnx", "monydochev/bgmtts3", ["bgmtts3 (model_size: full)"],
+               dir="bgmtts3", mirror_name="bgmtts3-prosody.onnx"),
+    model_file("decoder.onnx", "monydochev/bgmtts3", ["bgmtts3 (model_size: full)"],
+               dir="bgmtts3", mirror_name="bgmtts3-decoder.onnx"),
+    model_file("text.fp16.onnx", "monydochev/bgmtts3", ["bgmtts3 (model_size: small)"],
+               dir="bgmtts3", mirror_name="bgmtts3-text.fp16.onnx"),
+    model_file("prosody.fp16.onnx", "monydochev/bgmtts3", ["bgmtts3 (model_size: small)"],
+               dir="bgmtts3", mirror_name="bgmtts3-prosody.fp16.onnx"),
+    model_file("decoder.mix.onnx", "monydochev/bgmtts3", ["bgmtts3 (model_size: small)"],
+               dir="bgmtts3", mirror_name="bgmtts3-decoder.mix.onnx"),
+    model_file("voices.json", "monydochev/bgmtts3", ["bgmtts3 (voice table)"],
+               dir="bgmtts3", mirror_name="bgmtts3-voices.json"),
 )
 
 
@@ -80,17 +107,53 @@ def tree(repo: str) -> dict[str, dict]:
     return entries
 
 
+def sha256_url(url: str) -> str:
+    """Hash a small file directly — the tree API's 'oid' for non-LFS files is a git sha1."""
+    request = urllib.request.Request(url, headers={"User-Agent": "bgvoice-vendor/1.0"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: response.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def artifact(repo: str, revision: str, entry: dict, **extra: object) -> dict:
     lfs = entry.get("lfs") or {}
     record = {
         "file": entry["path"],
         "repo": repo,
         "revision": revision,
-        "sha256": lfs.get("oid") or entry["oid"],
+        "sha256": lfs.get("oid") or sha256_url(f"{HF_BASE}/{repo}/resolve/{revision}/{entry['path']}"),
         "bytes": lfs.get("size", entry["size"]),
     }
     record.update({key: value for key, value in extra.items() if value})
     return record
+
+
+def dump_lock(lock: dict) -> str:
+    """JSON with 2-space indent but short string lists inline, like the hand-written lock."""
+
+    def encode(obj: object, level: int) -> str:
+        pad = "  " * level
+        if isinstance(obj, dict):
+            if not obj:
+                return "{}"
+            items = [
+                f"{pad}  {json.dumps(k, ensure_ascii=False)}: {encode(v, level + 1)}"
+                for k, v in obj.items()
+            ]
+            return "{\n" + ",\n".join(items) + f"\n{pad}}}"
+        if isinstance(obj, list):
+            if not obj:
+                return "[]"
+            short = all(not isinstance(x, (dict, list)) for x in obj) and sum(len(str(x)) for x in obj) < 72
+            if short:
+                return "[" + ", ".join(json.dumps(x, ensure_ascii=False) for x in obj) + "]"
+            items = [f"{pad}  {encode(x, level + 1)}" for x in obj]
+            return "[\n" + ",\n".join(items) + f"\n{pad}]"
+        return json.dumps(obj, ensure_ascii=False)
+
+    return encode(lock, 0) + "\n"
 
 
 def latest_wheel(entries: dict[str, dict]) -> dict:
@@ -101,16 +164,27 @@ def latest_wheel(entries: dict[str, dict]) -> dict:
 
 
 def build_lock(old: dict) -> dict:
-    notes = {entry["file"]: entry.get("note") for entry in old.get("models", [])}
+    notes = {(entry["repo"], entry["file"]): entry.get("note") for entry in old.get("models", [])}
     revisions = {repo: head_revision(repo) for repo in REPOS}
     trees = {repo: tree(repo) for repo in REPOS}
 
     models = []
-    for name, repo, used_by in MODEL_FILES:
+    for spec in MODEL_FILES:
+        name, repo = spec["name"], spec["repo"]
         if name not in trees[repo]:
             raise SystemExit(f"{name} is no longer in {repo}: the repo layout changed, update MODEL_FILES")
-        models.append(artifact(repo, revisions[repo], trees[repo][name], used_by=used_by, note=notes.get(name)))
-    models.sort(key=lambda record: (record["repo"], record["file"]))
+        models.append(
+            artifact(
+                repo,
+                revisions[repo],
+                trees[repo][name],
+                used_by=spec["used_by"],
+                dir=spec["dir"],
+                mirror_name=spec["mirror_name"],
+                note=notes.get((repo, name)),
+            )
+        )
+    models.sort(key=lambda record: (record.get("dir", ""), record["repo"], record["file"]))
 
     wheels = [artifact(repo, revisions[repo], latest_wheel(trees[repo])) for repo in REPOS]
 
@@ -123,7 +197,7 @@ def build_lock(old: dict) -> dict:
 def cmd_lock(args: argparse.Namespace) -> int:
     old = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.exists() else {}
     new = build_lock(old)
-    text = json.dumps(new, indent=2, ensure_ascii=False) + "\n"
+    text = dump_lock(new)
 
     if args.dry_run:
         print(text)
@@ -133,7 +207,8 @@ def cmd_lock(args: argparse.Namespace) -> int:
 
     total = sum(entry["bytes"] for entry in new["models"])
     for entry in new["models"] + new["wheels"]:
-        print(f"  {entry['file']:34s} {entry['bytes'] / 1e6:7.1f} MB  {entry['repo']}@{entry['revision'][:8]}")
+        shown = f"{entry.get('dir', '')}/{entry['file']}" if entry.get("dir") else entry["file"]
+        print(f"  {shown:44s} {entry['bytes'] / 1e6:7.1f} MB  {entry['repo']}@{entry['revision'][:8]}")
     print(f"models total {total / 1e6:.0f} MB")
     return 0
 

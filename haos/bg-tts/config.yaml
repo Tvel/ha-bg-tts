@@ -1,6 +1,6 @@
 name: "BG TTS (Bulgarian voice)"
-description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts models (7 voices: 5 from bgmtts2 + 2 classic)"
-version: "0.5.2"
+description: "Bulgarian text-to-speech over the Wyoming protocol using the bgmtts models (up to 13 voices: 6 from bgmtts3 with English pronunciation, 5 from bgmtts2, 2 classic)"
+version: "0.6.0"
 slug: "bg_tts"
 stage: stable
 # Prebuilt multi-arch image built by .github/workflows/docker-images.yaml (both platforms
@@ -17,7 +17,7 @@ arch:
 options:
   port: 10300
   voice: woman
-  model: both
+  model: all
   model_size: full
   speed: 1.0
   threads: 0
@@ -25,8 +25,8 @@ options:
   debug: false
 schema:
   port: port
-  voice: list(woman|man|woman2|man2|woman3|classic-woman|classic-man)
-  model: list(both|bgmtts2|bgmtts)
+  voice: list(woman|man|woman2|man2|woman3|man3|bgmtts3-woman|bgmtts3-man|bgmtts3-woman2|bgmtts3-man2|bgmtts3-woman3|classic-woman|classic-man)
+  model: list(all|both|bgmtts3|bgmtts2|bgmtts)
   model_size: list(full|small)
   speed: float(0.5,2.0)
   threads: int(0,32)?

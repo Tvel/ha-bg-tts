@@ -10,6 +10,8 @@ So every artifact we need is pinned in ``models.lock.json``:
 
 * ``revision`` — the exact Hugging Face commit that still contains the file
 * ``sha256``   — the content hash (verified here, so a silent swap upstream fails the build)
+* ``dir``      — optional subfolder of ``--dir`` (bgmtts3 reuses bgmtts2's file names)
+* ``mirror_name`` — optional alias under which the flat mirror serves the file
 
 The image build (GitHub Actions) runs this script, the ~90 MB of ``.onnx`` files
 end up in a layer and Home Assistant only ever pulls the finished image from
@@ -54,13 +56,24 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+def local_path(artifact: dict, directory: Path) -> Path:
+    """Where an artifact lives under --dir (bgmtts3 files sit in the bgmtts3/ subfolder)."""
+    return directory / artifact.get("dir", "") / artifact["file"]
+
+
+def artifact_label(artifact: dict) -> str:
+    sub = artifact.get("dir")
+    return f"{sub}/{artifact['file']}" if sub else artifact["file"]
+
+
 def candidate_urls(artifact: dict, mirror: str | None, allow_floating: bool) -> list[str]:
     """URLs to try for one artifact, best (pinned) first."""
     name = artifact["file"]
     urls: list[str] = []
 
     if mirror:
-        urls.append(f"{mirror.rstrip('/')}/{name}")
+        # the mirror is flat (GitHub release assets), so colliding names are aliased
+        urls.append(f"{mirror.rstrip('/')}/{artifact.get('mirror_name', name)}")
 
     repo = artifact["repo"]
     revision = artifact.get("revision")
@@ -132,15 +145,15 @@ def check(artifact: dict, path: Path) -> str | None:
 
 
 def ensure(artifact: dict, directory: Path, mirror: str | None, allow_floating: bool) -> str:
-    """Make sure one artifact is present and correct in directory; return a status tag."""
+    """Make sure one artifact is present and correct under directory; return a status tag."""
     name = artifact["file"]
-    path = directory / name
+    path = local_path(artifact, directory)
     problem = check(artifact, path)
     if problem is None:
-        print(f"  = {name} (already there, verified)")
+        print(f"  = {artifact_label(artifact)} (already there, verified)")
         return "cached"
 
-    print(f"  - {name}: {problem}, fetching...")
+    print(f"  - {artifact_label(artifact)}: {problem}, fetching...")
     urls = candidate_urls(artifact, mirror, allow_floating)
     errors: list[str] = []
 
@@ -153,14 +166,14 @@ def ensure(artifact: dict, directory: Path, mirror: str | None, allow_floating: 
 
         problem = check(artifact, path)
         if problem is None:
-            print(f"    ok: {name} from {url.split('/')[2]}")
+            print(f"    ok: {artifact_label(artifact)} from {url.split('/')[2]}")
             return "downloaded"
 
         path.unlink(missing_ok=True)
         errors.append(f"{url}: {problem}")
 
     raise RuntimeError(
-        f"could not get a verified copy of {name}.\n    "
+        f"could not get a verified copy of {artifact_label(artifact)}.\n    "
         + "\n    ".join(errors)
         + "\n    The file may have been removed from the Hugging Face repo: refresh the pin"
         " with scripts/vendor_artifacts.py lock, or use a mirror (BG_MODELS_MIRROR)."
@@ -193,6 +206,11 @@ def main() -> int:
     )
     parser.add_argument("--verify-only", action="store_true", help="never touch the network, fail if incomplete")
     parser.add_argument(
+        "--print-mirror-assets",
+        action="store_true",
+        help="print 'path#asset-name' for every model file (for gh release upload to a flat mirror) and exit",
+    )
+    parser.add_argument(
         "--allow-floating",
         action="store_true",
         help="also try resolve/main when the pinned revision is gone (hash still checked)",
@@ -202,6 +220,11 @@ def main() -> int:
     lock = json.loads(Path(args.lock).read_text(encoding="utf-8"))
     directory = Path(args.dir)
     directory.mkdir(parents=True, exist_ok=True)
+
+    if args.print_mirror_assets:
+        for artifact in lock["models"]:
+            print(f"{local_path(artifact, directory)}#{artifact.get('mirror_name', artifact['file'])}")
+        return 0
 
     if args.only_wheels:
         if not args.wheels_dir:
@@ -217,9 +240,9 @@ def main() -> int:
 
     if args.verify_only:
         for artifact in lock["models"]:
-            problem = check(artifact, directory / artifact["file"])
+            problem = check(artifact, local_path(artifact, directory))
             if problem:
-                print(f"  ! {artifact['file']}: {problem}", file=sys.stderr)
+                print(f"  ! {artifact_label(artifact)}: {problem}", file=sys.stderr)
                 return 1
         print("All model files present and verified.")
         if args.wheels_dir:

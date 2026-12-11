@@ -9,6 +9,15 @@ ARG BUILD_VERSION=dev
 LABEL io.hass.version="${BUILD_VERSION}" io.hass.type="addon" io.hass.arch="aarch64|amd64"
 
 # ---------------------------------------------------------------------------
+# espeak-ng: bgmtts3 calls the `espeak-ng` binary to get the sounds of English
+# words (without it they are read with Bulgarian sounds). It is GPL-3 and stays
+# a separate distro package — the MIT models only shell out to it.
+# ---------------------------------------------------------------------------
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends espeak-ng \
+    && rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
 # Code: the bgmtts wheels are vendored in ./wheels (see wheels/README.md).
 # They are not on PyPI, and a `huggingface.co/.../resolve/main/<pkg>-0.3.2-...whl`
 # URL stops working as soon as the author uploads a newer wheel, so the image
@@ -23,7 +32,7 @@ RUN python /opt/fetch_models.py --only-wheels --wheels-dir /opt/wheels \
     && rm -rf /opt/wheels
 
 # ---------------------------------------------------------------------------
-# Models: ~90 MB of .onnx files pinned by commit + sha256 in the lock file, baked
+# Models: ~160 MB of .onnx files pinned by commit + sha256 in the lock file, baked
 # into the image. Home Assistant pulls the finished image from ghcr.io (config.yaml
 # `image:`), so an install never touches Hugging Face: no first-start download and
 # nothing breaks when the author renames or removes a file upstream.
@@ -32,6 +41,7 @@ RUN python /opt/fetch_models.py --only-wheels --wheels-dir /opt/wheels \
 # ---------------------------------------------------------------------------
 ENV BG_MODELS_DIR=/usr/share/bgmodels
 RUN python /opt/fetch_models.py --dir "$BG_MODELS_DIR" --lock /opt/bg-tts/models.lock.json \
+    && ln -s ../stress_small.onnx "$BG_MODELS_DIR/bgmtts3/stress_small.onnx" \
     && rm -rf /opt/bg-tts /opt/fetch_models.py
 
 WORKDIR /app

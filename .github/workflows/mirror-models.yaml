@@ -35,7 +35,7 @@ jobs:
       - name: Fetch the pinned model files
         run: |
           python3 haos/bg-tts/fetch_models.py --dir models
-          ls -l models
+          ls -l models models/*
 
       - name: Create the release if it does not exist
         env:
@@ -46,12 +46,20 @@ jobs:
             || gh release create "$tag" \
                  --target "$GITHUB_SHA" \
                  --title "BG TTS model mirror" \
-                 --notes "Pinned copies of the bgmtts/bgmtts2 .onnx files, used as a \
+                 --notes "Pinned copies of the bgmtts/bgmtts2/bgmtts3 .onnx files, used as a \
           fallback mirror when a revision is no longer served by Hugging Face. \
-          See haos/bg-tts/models.lock.json." \
+          See haos/bg-tts/models.lock.json. bgmtts3 files are aliased (bgmtts3-text.onnx) \
+          because it reuses bgmtts2's names for other content." \
                  --prerelease
 
       - name: Upload the assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ inputs.release_tag }}" models/*.onnx --clobber
+        # 'path#asset-name' pairs from the lock: the mirror is flat, so colliding
+        # names (bgmtts3 text.onnx vs bgmtts2 text.onnx) get their mirror_name alias
+        run: |
+          python3 haos/bg-tts/fetch_models.py --dir models --print-mirror-assets \
+              --lock haos/bg-tts/models.lock.json | while read -r spec; do
+            echo "uploading $spec"
+            gh release upload "${{ inputs.release_tag }}" "$spec" --clobber
+          done

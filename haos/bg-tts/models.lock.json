@@ -6,13 +6,16 @@
     "URLs are not a durable dependency - fetch_models.py refuses anything that does not",
     "match these hashes. Regenerate with scripts/vendor_artifacts.py --write-lock.",
     "",
-    "The .onnx files all go into one flat folder: bgmtts and bgmtts2 read them from",
-    "--model-dir and their file names do not collide (stress_small.onnx is the same",
-    "file in both repos, so it is stored once).",
+    "The .onnx files go into one flat folder that bgmtts and bgmtts2 read from",
+    "--model-dir (their names do not collide; stress_small.onnx is the same file in",
+    "all repos, so it is stored once). bgmtts3 expects the same names as bgmtts2 for",
+    "other content, so its files live in the bgmtts3/ subfolder ('dir' below, plus a",
+    "'mirror_name' alias because a GitHub release serves its assets flat) and read the",
+    "shared stress model through a symlink the Dockerfile creates.",
     "",
     "Only the files needed by TTS.synth() are listed; the streaming decoder copies",
     "(decoder_prosody*, decoder_gen*) are not used by the Wyoming server.",
-    "Total: 90 MB of models + 1.5 MB of wheels."
+    "Total: ~160 MB of models (full + small copies of all three engines) + 2.4 MB of wheels."
   ],
   "engines": {
     "bgmtts": {
@@ -23,65 +26,148 @@
       "voices": ["woman", "man", "woman2", "man2", "woman3"],
       "files_full": ["text.onnx", "decoder.onnx", "stress_small.onnx"],
       "files_small": ["text.fp16.onnx", "decoder.mix.onnx", "stress_small.onnx"]
+    },
+    "bgmtts3": {
+      "voices": ["woman", "man", "woman2", "man2", "woman3", "man3"],
+      "files_full": ["text.onnx", "prosody.onnx", "decoder.onnx", "voices.json", "stress_small.onnx"],
+      "files_small": [
+        "text.fp16.onnx",
+        "prosody.fp16.onnx",
+        "decoder.mix.onnx",
+        "voices.json",
+        "stress_small.onnx"
+      ],
+      "dir": "bgmtts3",
+      "note": "English words need the espeak-ng binary (in the image); stress_small.onnx is a symlink to the shared copy"
     }
   },
   "models": [
     {
-      "file": "text.int8.onnx",
-      "used_by": ["bgmtts"],
-      "repo": "monydochev/bgmtts",
-      "revision": "ab2c14f57baddbf6364a3d734555210df9bde4c1",
-      "sha256": "86fdbb36cbc359360f94dd4b9ca253f064c7195b630457d1764ce3f530ce9a37",
-      "bytes": 1978180
-    },
-    {
       "file": "decoder.int8.onnx",
-      "used_by": ["bgmtts"],
       "repo": "monydochev/bgmtts",
       "revision": "ab2c14f57baddbf6364a3d734555210df9bde4c1",
       "sha256": "f2e99b82dd11496a70b982754d73af21e28f004e68944d6d816755db58ed4169",
-      "bytes": 9818014
+      "bytes": 9818014,
+      "used_by": ["bgmtts"]
     },
     {
-      "file": "text.onnx",
-      "used_by": ["bgmtts2 (model_size: full)"],
-      "repo": "monydochev/bgmtts2",
-      "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
-      "sha256": "b142c5e6d345ea62fd8f7e3773a36f14c9fdfbf58e57679345b3d979cf6e7a2d",
-      "bytes": 7832219
-    },
-    {
-      "file": "decoder.onnx",
-      "used_by": ["bgmtts2 (model_size: full)"],
-      "repo": "monydochev/bgmtts2",
-      "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
-      "sha256": "4c12ed692698bbd3beec27059e1a59f02a3d9e0f3b53b6cad4d0820da3d57e39",
-      "bytes": 37139846
-    },
-    {
-      "file": "text.fp16.onnx",
-      "used_by": ["bgmtts2 (model_size: small)"],
-      "repo": "monydochev/bgmtts2",
-      "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
-      "sha256": "c15474d6576b480438502b0225dc94c20536b4df3e77ed5470d349c1c3e0a598",
-      "bytes": 3924432
+      "file": "text.int8.onnx",
+      "repo": "monydochev/bgmtts",
+      "revision": "ab2c14f57baddbf6364a3d734555210df9bde4c1",
+      "sha256": "86fdbb36cbc359360f94dd4b9ca253f064c7195b630457d1764ce3f530ce9a37",
+      "bytes": 1978180,
+      "used_by": ["bgmtts"]
     },
     {
       "file": "decoder.mix.onnx",
-      "used_by": ["bgmtts2 (model_size: small)"],
       "repo": "monydochev/bgmtts2",
       "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
       "sha256": "777e6d3c82a9ccfa9f9ef2d9766d85d3bdd7330955447fd3835c8576b8465103",
-      "bytes": 10930184
+      "bytes": 10930184,
+      "used_by": ["bgmtts2 (model_size: small)"]
+    },
+    {
+      "file": "decoder.onnx",
+      "repo": "monydochev/bgmtts2",
+      "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
+      "sha256": "4c12ed692698bbd3beec27059e1a59f02a3d9e0f3b53b6cad4d0820da3d57e39",
+      "bytes": 37139846,
+      "used_by": ["bgmtts2 (model_size: full)"]
     },
     {
       "file": "stress_small.onnx",
-      "used_by": ["bgmtts", "bgmtts2"],
       "repo": "monydochev/bgmtts2",
       "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
       "sha256": "608529df8a9050bb18e2c2ba586b0d5bc7aa095ad91cf0c470b20d3cfef6f5c8",
       "bytes": 18430612,
-      "note": "byte identical in both repos (bgmtts ab2c14f has the same sha256)"
+      "used_by": ["bgmtts", "bgmtts2", "bgmtts3"],
+      "note": "byte identical in all three repos (bgmtts ab2c14f and bgmtts3 0aaccbe5 have the same sha256)"
+    },
+    {
+      "file": "text.fp16.onnx",
+      "repo": "monydochev/bgmtts2",
+      "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
+      "sha256": "c15474d6576b480438502b0225dc94c20536b4df3e77ed5470d349c1c3e0a598",
+      "bytes": 3924432,
+      "used_by": ["bgmtts2 (model_size: small)"]
+    },
+    {
+      "file": "text.onnx",
+      "repo": "monydochev/bgmtts2",
+      "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
+      "sha256": "b142c5e6d345ea62fd8f7e3773a36f14c9fdfbf58e57679345b3d979cf6e7a2d",
+      "bytes": 7832219,
+      "used_by": ["bgmtts2 (model_size: full)"]
+    },
+    {
+      "file": "decoder.mix.onnx",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "1c91cc599898db507220a416168a0c067735b6e2509c9eee23ee0ca5844c0d38",
+      "bytes": 11914402,
+      "used_by": ["bgmtts3 (model_size: small)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-decoder.mix.onnx"
+    },
+    {
+      "file": "decoder.onnx",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "b0e9e5801f49abadf5176994dcba3921819a575be716f463f99c07b49957a778",
+      "bytes": 39006456,
+      "used_by": ["bgmtts3 (model_size: full)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-decoder.onnx"
+    },
+    {
+      "file": "prosody.fp16.onnx",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "ecb17a46010c1ece57dcbdc9e9dfc641d637fb765b6fe9d8242f4c020afb6a4b",
+      "bytes": 2254050,
+      "used_by": ["bgmtts3 (model_size: small)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-prosody.fp16.onnx"
+    },
+    {
+      "file": "prosody.onnx",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "a247fba60b624e4f830a9ce107df6acc4ff583d5432b8dde761eb5b710e9ec0f",
+      "bytes": 4492362,
+      "used_by": ["bgmtts3 (model_size: full)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-prosody.onnx"
+    },
+    {
+      "file": "text.fp16.onnx",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "a716b9d901e762f11a0b65bb701318ab7bdde9d925413ad3dba2fb25a6cfd27f",
+      "bytes": 4076248,
+      "used_by": ["bgmtts3 (model_size: small)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-text.fp16.onnx"
+    },
+    {
+      "file": "text.onnx",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "c2c84269048495e259443e2ac52ba937534599d72ce43eb1925f0f28658e6b1d",
+      "bytes": 8130968,
+      "used_by": ["bgmtts3 (model_size: full)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-text.onnx"
+    },
+    {
+      "file": "voices.json",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "9dbdeefdfe43fa249ad72233a0b0ea4f1badc8fa08e15101e862fd6e8d39abed",
+      "bytes": 382,
+      "used_by": ["bgmtts3 (voice table)"],
+      "dir": "bgmtts3",
+      "mirror_name": "bgmtts3-voices.json"
     }
   ],
   "wheels": [
@@ -98,6 +184,13 @@
       "revision": "b5385e1f0ed732bcff7d3172445de6f0f3650787",
       "sha256": "3aa406ed1999b8b3abf35776b8c3f1fc2256cf3ff1783a1fceea1bdb7b5e7ffa",
       "bytes": 769625
+    },
+    {
+      "file": "bgmtts3-0.1.1-py3-none-any.whl",
+      "repo": "monydochev/bgmtts3",
+      "revision": "0aaccbe5fecad26040336184acaf0697d750bde0",
+      "sha256": "66eed2d1b9fe93ccedffe69e0e1c5a1edbf7f334b813e8e09b4637767b60718b",
+      "bytes": 873187
     }
   ]
 }

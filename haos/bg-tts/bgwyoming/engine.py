@@ -1,4 +1,4 @@
-"""Thread-safe wrapper around the bgmtts and bgmtts2 synthesizers."""
+"""Thread-safe wrapper around the bgmtts, bgmtts2 and bgmtts3 synthesizers."""
 
 import asyncio
 import logging
@@ -15,10 +15,19 @@ SAMPLE_RATE = 24000
 SAMPLE_WIDTH = 2  # bytes (16-bit PCM on the wire)
 CHANNELS = 1
 
-# The two Hugging Face models that can be served side by side:
+# The three Hugging Face models that can be served side by side:
 #   bgmtts  — https://huggingface.co/monydochev/bgmtts  (12 MB, 2 voices)
 #   bgmtts2 — https://huggingface.co/monydochev/bgmtts2 (45 MB or 15 MB, 5 voices)
-ENGINES = ("bgmtts", "bgmtts2")
+#   bgmtts3 — https://huggingface.co/monydochev/bgmtts3 (52 MB or 18 MB, 6 voices,
+#             English words with English sounds through the espeak-ng binary)
+# The models share --model-dir, but bgmtts3 reuses bgmtts2's file names for other
+# content, so it reads its own <model-dir>/bgmtts3 subfolder.
+ENGINES = ("bgmtts", "bgmtts2", "bgmtts3")
+
+# bgmtts3 is the successor of bgmtts2 but an early release (0.1.x), so the plain
+# voice names keep serving bgmtts2; its five shared voices are reachable as
+# "bgmtts3-woman" & friends (alias "v3-..."), its new sixth voice is just "man3".
+LEGACY_ENGINES = ("bgmtts", "bgmtts2")
 
 # bgmtts 0.3.2 / bgmtts2 0.4.1 dropped the base (100 MB) and large (238 MB) stress
 # models: the small one (18 MB) is the only one and is better on new text.
@@ -27,7 +36,7 @@ LEGACY_STRESS_SIZES = {"base": "small", "large": "small"}
 
 @dataclass(frozen=True)
 class Voice:
-    """One voice offered to Wyoming clients, served by one of the two models."""
+    """One voice offered to Wyoming clients, served by one of the three models."""
 
     id: str  # what Home Assistant sends back in Synthesize
     engine: str  # which bgmtts package serves it
@@ -45,6 +54,42 @@ VOICES: tuple[Voice, ...] = (
     Voice("woman2", "bgmtts2", "woman2", "Жена 2 — топъл и спокоен / Woman 2 (warm, calm)", ("жена2", "v2-woman2")),
     Voice("man2", "bgmtts2", "man2", "Мъж 2 — нисък и мек / Man 2 (low, soft)", ("мъж2", "v2-man2")),
     Voice("woman3", "bgmtts2", "woman3", "Жена 3 — ясен и енергичен / Woman 3 (clear, lively)", ("жена3", "v2-woman3")),
+    Voice("man3", "bgmtts3", "man3", "Мъж 3 — нов глас на bgmtts3 / Man 3 (new in bgmtts3)", ("мъж3", "v3-man3")),
+    Voice(
+        "bgmtts3-woman",
+        "bgmtts3",
+        "woman",
+        "Жена (bgmtts3) — English with English sounds",
+        ("v3-woman", "жена-bg3"),
+    ),
+    Voice(
+        "bgmtts3-man",
+        "bgmtts3",
+        "man",
+        "Мъж (bgmtts3) — English with English sounds",
+        ("v3-man", "мъж-bg3"),
+    ),
+    Voice(
+        "bgmtts3-woman2",
+        "bgmtts3",
+        "woman2",
+        "Жена 2 (bgmtts3) — топъл и спокоен / Woman 2 (warm, calm)",
+        ("v3-woman2",),
+    ),
+    Voice(
+        "bgmtts3-man2",
+        "bgmtts3",
+        "man2",
+        "Мъж 2 (bgmtts3) — нисък и мек / Man 2 (low, soft)",
+        ("v3-man2",),
+    ),
+    Voice(
+        "bgmtts3-woman3",
+        "bgmtts3",
+        "woman3",
+        "Жена 3 (bgmtts3) — ясен и енергичен / Woman 3 (clear, lively)",
+        ("v3-woman3",),
+    ),
     Voice(
         "classic-woman",
         "bgmtts",
@@ -66,8 +111,19 @@ DEFAULT_VOICE = "woman"
 _VOICE_BY_ID = {voice.id: voice for voice in VOICES}
 _VOICE_BY_ALIAS = {alias: voice for voice in VOICES for alias in voice.aliases}
 
-# Prefixes a client may put in front of a voice id (e.g. "bgmtts2-woman2")
-_VOICE_PREFIXES = ("bgmtts2-", "bgmtts-", "bg-tts-", "bgvoice-", "v1-", "v2-")
+# Prefixes a client may put in front of a voice id (e.g. "bgmtts2-woman2" or "v3-woman").
+# A prefix with an engine selects that engine for the base name ("v3-woman" -> the
+# bgmtts3 copy of "woman"); a prefix without one is just a namespace.
+_VOICE_PREFIXES = (
+    ("bgmtts3-", "bgmtts3"),
+    ("bgmtts2-", "bgmtts2"),
+    ("bgmtts-", "bgmtts"),
+    ("v3-", "bgmtts3"),
+    ("v2-", "bgmtts2"),
+    ("v1-", "bgmtts"),
+    ("bg-tts-", None),
+    ("bgvoice-", None),
+)
 
 
 def parse_models(models: Optional[Any]) -> tuple[str, ...]:
@@ -80,16 +136,20 @@ def parse_models(models: Optional[Any]) -> tuple[str, ...]:
     selected: list[str] = []
     for model in models:
         key = str(model).strip().lower()
-        if key in ("", "both", "all", "bgmtts+bgmtts2"):
-            for engine in ENGINES:
-                if engine not in selected:
-                    selected.append(engine)
-            continue
-        engine = {"bgmtts1": "bgmtts", "bgmtts2": "bgmtts2", "bgmtts": "bgmtts"}.get(key)
-        if engine is None:
-            raise ValueError(f"Unknown model '{model}', use one of {ENGINES} or 'both'")
-        if engine not in selected:
-            selected.append(engine)
+        if key == "all":
+            wanted = ENGINES
+        elif key in ("", "both", "bgmtts+bgmtts2"):
+            wanted = LEGACY_ENGINES  # "both" = the two models it always meant
+        else:
+            wanted = None
+        if wanted is None:
+            engine = {"bgmtts1": "bgmtts", "bgmtts2": "bgmtts2", "bgmtts": "bgmtts", "bgmtts3": "bgmtts3"}.get(key)
+            if engine is None:
+                raise ValueError(f"Unknown model '{model}', use one of {ENGINES}, 'both' or 'all'")
+            wanted = (engine,)
+        for engine in wanted:
+            if engine not in selected:
+                selected.append(engine)
 
     return tuple(selected) if selected else ENGINES
 
@@ -108,13 +168,22 @@ def resolve_voice(name: Optional[str], default: str = DEFAULT_VOICE) -> Voice:
     if voice is not None:
         return voice
 
-    # Ids may be prefixed, e.g. "bgmtts2-woman2" or "bg-tts-man"
-    for prefix in _VOICE_PREFIXES:
+    # Ids may be prefixed: "bg-tts-man" is just "man", while an engine prefix picks
+    # that engine's copy of the base voice, e.g. "v3-woman" -> "bgmtts3-woman".
+    for prefix, engine_hint in _VOICE_PREFIXES:
         if key.startswith(prefix):
-            stripped = key[len(prefix) :]
-            voice = _VOICE_BY_ID.get(stripped) or _VOICE_BY_ALIAS.get(stripped)
-            if voice is not None:
-                return voice
+            base = _VOICE_BY_ID.get(key[len(prefix) :]) or _VOICE_BY_ALIAS.get(key[len(prefix) :])
+            if base is None:
+                continue
+            if engine_hint is None or base.engine == engine_hint:
+                return base
+            same_voice = (
+                candidate
+                for candidate in VOICES
+                if candidate.engine == engine_hint and candidate.engine_voice == base.engine_voice
+            )
+            voice = next(same_voice, base)
+            return voice
 
     _LOGGER.warning("Unknown voice '%s', using default '%s'", name, default)
     return _VOICE_BY_ID[default]
@@ -131,6 +200,7 @@ class BgVoiceEngine:
         threads: int = 0,
         model_dir: Optional[str] = None,
         bgmtts2_small: bool = False,
+        bgmtts3_small: bool = False,
     ) -> None:
         self.speed = speed
         self._lock = asyncio.Lock()
@@ -158,7 +228,7 @@ class BgVoiceEngine:
                     model_dir or "Hugging Face cache",
                 )
                 self._engines[engine] = TTS(stress=stress, threads=threads, model_dir=model_dir)
-            else:
+            elif engine == "bgmtts2":
                 from bgmtts2 import TTS  # lazy: heavy imports
 
                 _LOGGER.info(
@@ -170,6 +240,22 @@ class BgVoiceEngine:
                 )
                 self._engines[engine] = TTS(
                     stress=stress, threads=threads, model_dir=model_dir, small=bgmtts2_small
+                )
+            elif engine == "bgmtts3":
+                from bgmtts3 import TTS  # lazy: heavy imports
+
+                # bgmtts3's files carry bgmtts2's names, so they live in a subfolder
+                # (the shared stress_small.onnx is a symlink inside it)
+                sub_dir = os.path.join(model_dir, "bgmtts3") if model_dir else None
+                _LOGGER.info(
+                    "Loading bgmtts3 (%s model, stress=%s, threads=%s, model_dir=%s)...",
+                    "18 MB" if bgmtts3_small else "52 MB",
+                    stress or "dictionary only",
+                    threads or "auto",
+                    sub_dir or "Hugging Face cache",
+                )
+                self._engines[engine] = TTS(
+                    stress=stress, threads=threads, model_dir=sub_dir, small=bgmtts3_small
                 )
 
             _LOGGER.info("%s ready", engine)

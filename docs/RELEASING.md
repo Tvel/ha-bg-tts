@@ -1,10 +1,10 @@
 # Releasing BG TTS
 
-The add-on ships as a **prebuilt Docker image**: the wheels *and* the ~90 MB of model files
+The add-on ships as a **prebuilt Docker image**: the wheels *and* the ~160 MB of model files
 are inside the image, Home Assistant pulls it from `ghcr.io`, and nothing on the device ever
 downloads anything from Hugging Face.
 
-This is what makes installs independent of upstream changes: `bgmtts` / `bgmtts2` are not on
+This is what makes installs independent of upstream changes: `bgmtts` / `bgmtts2` / `bgmtts3` are not on
 PyPI, they are wheels and `.onnx` files in the authors' Hugging Face repos, and files there
 are replaced or removed whenever a new version is uploaded.
 
@@ -41,13 +41,13 @@ Consequences:
   `config.yaml` reaches users** — build first, then let the store see the version bump;
 * both architectures have to be built (`amd64`, `aarch64` — matching `arch:` in `config.yaml`);
 * `io.hass.version` / `io.hass.type` / `io.hass.arch` labels are set by the workflow;
-* installs download ~185 MB instead of ~93 MB, but once, from a registry you control —
+* installs download ~255 MB instead of ~93 MB, but once, from a registry you control —
   and there is no first-start wait for synthesis to become available.
 
 ## Release a new version
 
 ```bash
-# 0. (only when bgmtts/bgmtts2 got a new release) refresh the pins
+# 0. (only when bgmtts/bgmtts2/bgmtts3 got a new release) refresh the pins
 python3 scripts/vendor_artifacts.py lock --dry-run   # review the new revisions + hashes
 python3 scripts/vendor_artifacts.py lock
 python3 scripts/vendor_artifacts.py wheels
@@ -65,8 +65,9 @@ The workflow builds both architectures natively (no QEMU), pushes them as
 `ghcr.io/tvel/ha-bg-tts:<version>-amd64` / `-aarch64`, merges those two manifests into
 `ghcr.io/tvel/ha-bg-tts:<version>` (+ `:latest`) with `docker buildx imagetools create`, and then
 a smoke job pulls the **merged** name on each architecture — which also proves the manifest list
-works the way Home Assistant will use it — and requires `bgmtts2 ready` plus "built into the image"
-in the log. Only after those jobs are green should the version bump become visible to users.
+works the way Home Assistant will use it — and requires `bgmtts3 ready`, `bgmtts ready` and
+"built into the image" in the log, plus a working `espeak-ng` in the image. Only after those jobs
+are green should the version bump become visible to users.
 
 To rebuild an already-pushed tag (cache eviction, a patched base image, a failed run): **Actions →
 Build add-on images → Run workflow**, on the commit the tag points at. It reads the version from
@@ -113,7 +114,7 @@ If the build fails with `could not get a verified copy of <file>`:
 ## Local build and run
 
 ```bash
-docker build -t bg-tts:dev haos/bg-tts            # downloads ~90 MB of models while building
+docker build -t bg-tts:dev haos/bg-tts            # downloads ~160 MB of models while building
 
 mkdir -p /tmp/bgdata
 echo '{"port":10300,"voice":"woman","model":"both","model_size":"full"}' > /tmp/bgdata/options.json

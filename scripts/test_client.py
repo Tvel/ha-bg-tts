@@ -5,7 +5,8 @@ Usage:
     python scripts/test_client.py "Здравейте! Как сте днес?" [-o out.wav]
         [--uri tcp://127.0.0.1:10300] [--voice NAME] [--describe]
 
-Voices: woman, man, woman2, man2, woman3 (bgmtts2) and classic-woman, classic-man (bgmtts).
+Voices: woman, man, woman2, man2, woman3 (bgmtts2), man3, bgmtts3-woman ... bgmtts3-woman3
+(bgmtts3) and classic-woman, classic-man (bgmtts).
 """
 
 import argparse
@@ -36,8 +37,8 @@ async def main() -> int:
     parser.add_argument(
         "--voice",
         default=None,
-        help="woman, man, woman2, man2, woman3, classic-woman, classic-man "
-        "(omit to test the server default)",
+        help="woman, man, woman2, man2, woman3, man3, bgmtts3-woman ... bgmtts3-woman3, "
+        "classic-woman, classic-man (omit to test the server default)",
     )
     parser.add_argument("--describe", action="store_true", help="Only print the info message")
     args = parser.parse_args()

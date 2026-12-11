@@ -29,11 +29,12 @@ _LOGGER = logging.getLogger(__name__)
 # Keep the program name "bgmtts": Home Assistant derives the tts entity id from it,
 # so existing automations (tts.bgmtts) keep working when bgmtts2 is added.
 PROGRAM_NAME = "bgmtts"
-PROGRAM_DESCRIPTION = "Bulgarian text-to-speech (bgmtts & bgmtts2)"
+PROGRAM_DESCRIPTION = "Bulgarian text-to-speech (bgmtts, bgmtts2 & bgmtts3)"
 DEFAULT_ATTRIBUTION = Attribution(name="monydochev/bgmtts", url="https://huggingface.co/monydochev/bgmtts")
 ATTRIBUTIONS = {
     "bgmtts": Attribution(name="monydochev/bgmtts", url="https://huggingface.co/monydochev/bgmtts"),
     "bgmtts2": Attribution(name="monydochev/bgmtts2", url="https://huggingface.co/monydochev/bgmtts2"),
+    "bgmtts3": Attribution(name="monydochev/bgmtts3", url="https://huggingface.co/monydochev/bgmtts3"),
 }
 
 # 100 ms chunks of 16-bit mono at 24 kHz
@@ -44,8 +45,9 @@ def build_info(voices: Sequence[Voice] = VOICES) -> Info:
     """Build the Wyoming info message.
 
     Every served voice is advertised as a separate TtsVoice so Home Assistant lists all
-    of them in the Assist TTS voice dropdown. Languages: Bulgarian natively, English
-    words are read with a Bulgarian pronunciation.
+    of them in the Assist TTS voice dropdown. Languages: Bulgarian natively; English
+    words get English sounds on the bgmtts3 voices (espeak-ng) and a Bulgarian-flavoured
+    reading on the older ones.
     """
     return Info(
         tts=[
@@ -179,7 +181,8 @@ def main() -> None:
     parser.add_argument(
         "--models",
         default="both",
-        help="Models to serve: 'both' (default), 'bgmtts2' (5 voices), 'bgmtts' (2 classic voices) "
+        help="Models to serve: 'all' (13 voices), 'both' (default: bgmtts2 + bgmtts, 7 voices), "
+        "'bgmtts3' (6 voices), 'bgmtts2' (5 voices), 'bgmtts' (2 classic voices) "
         "or a comma separated list of them",
     )
     parser.add_argument(
@@ -210,12 +213,18 @@ def main() -> None:
     parser.add_argument(
         "--model-dir",
         default=None,
-        help="Folder with the .onnx files of both models (default: download from Hugging Face and cache)",
+        help="Folder with the .onnx files of the models (bgmtts3 in its bgmtts3/ subfolder); "
+        "default: download from Hugging Face and cache",
     )
     parser.add_argument(
         "--bgmtts2-small",
         action="store_true",
         help="Use the 15 MB copy of bgmtts2 (text.fp16 + decoder.mix) instead of the 45 MB one",
+    )
+    parser.add_argument(
+        "--bgmtts3-small",
+        action="store_true",
+        help="Use the 18 MB copy of bgmtts3 (text.fp16 + prosody.fp16 + decoder.mix) instead of the 52 MB one",
     )
     parser.add_argument(
         "--discover",
@@ -242,6 +251,7 @@ def main() -> None:
         threads=args.threads,
         model_dir=args.model_dir,
         bgmtts2_small=args.bgmtts2_small,
+        bgmtts3_small=args.bgmtts3_small,
     )
     server = BgVoiceServer(
         args.uri,
