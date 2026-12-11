@@ -52,5 +52,8 @@ there is only one, so there is no option for it. Rare words can still be marked 
 `муз+ика` or `му́зика`. Since bgmtts2 0.4.8 a hand-placed mark always wins (also over the rules
 that look at the neighbouring words), a word may carry marks on several vowels (`дво̀ета̀жен`), and
 `U+0331` right after a word makes it read with no stress at all (`според̱`, not shown in text output).
+Since 0.4.9 a marked word is also protected from the abbreviation rules: `кро́ул.` is not read
+„кроулица“ and `анана́с. Тя` is not read „ананасело“, while abbreviations on their own
+(`ул. Раковски`, `с. Лозен`) are still expanded as before.
 
 Model licenses: **MIT** (free for any use, including commercial).

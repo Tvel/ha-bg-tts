@@ -16,7 +16,7 @@ A **Wyoming protocol text-to-speech server** for Home Assistant using the Bulgar
 - **Stress marks:** automatic (18 MB ONNX stress model, no dictionary); mark rare words with `+` before the stressed
   vowel (`муз+ика`) or an accent (`му́зика`) — any other `+` is read as „плюс“. Your own marks always win (bgmtts2 0.4.8),
   a word may keep marks on several vowels (`дво̀ета̀жен`), and `U+0331` right after a word reads it without a stress
-  (`според̱`)
+  (`според̱`); since 0.4.9 a marked word is never expanded as an abbreviation (`кро́ул.` is not „кроулица“, while `ул. Раковски` still is)
 - **Speed:** ~15–20x faster than real time on a modest CPU (`RTF ≈ 0.06`); above `1.2` the speech is generated at
   normal tempo and then sped up with the pitch kept, so fast announcements stay clear
 - **License:** both models and their code are **MIT** — free for any use, including commercial
@@ -144,7 +144,10 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
   add-on version), never something that happens on your Home Assistant by itself.
   Upgrading from ≤ 0.4.x? The old `/data/huggingface` cache (~93 MB) is not used any more and can
   be deleted.
-- **bgmtts2 0.4.2 – 0.4.8** is mostly pronunciation work, no new voices and no API changes:
+- **bgmtts2 0.4.2 – 0.4.9** is mostly pronunciation work, no new voices and no API changes:
+  a stress mark is now part of its word for the abbreviation rules, so `кро́ул.` is not read
+  „кроулица“ and `анана́с. Тя` not „ананасело“, while abbreviations on their own (`ул. Раковски`,
+  `с. Лозен`) still are (0.4.9);
   a hand-placed stress mark always wins and marks on several vowels of one word are all kept,
   `U+0331` after a word means „no stress“ (0.4.8); six rules for the stress that depends on the
   neighbouring words — „спо́ред“ and „като“ are unstressed, the subject „те“ and „сто“ are stressed,
@@ -176,6 +179,11 @@ Server flags: `--models`, `--voice`, `--bgmtts2-small`, `--stress`, `--speed`, `
   „Д-р“), shortens the gap between words to 25 ms and keeps the pitch when `speed` is above 1.2.
 
 ## Add-on changes
+
+- **0.5.2** bgmtts2 **0.4.9** — a hand-placed stress mark now also protects the word from the
+  abbreviation rules: `кро́ул.` is read as the English loanword, not as „кроулица“, and `анана́с. Тя`
+  does not become „ананасело“, while abbreviations on their own (`ул. Раковски`, `с. Лозен`) are
+  still read out as before. Same 7 voices, same options, same model files and download size.
 
 - **0.5.1** the image is published under the repository name as a **single multi-arch image**:
   `ghcr.io/tvel/ha-bg-tts:<version>` with `linux/amd64` and `linux/arm64` in one manifest list
